@@ -22,6 +22,13 @@ struct DayEvent: Identifiable, Equatable {
     var occurrence: String { "\(sourceID)#\(start.timeIntervalSince1970)" }
     var id: String { "\(occurrence)#\(day.start.timeIntervalSince1970)" }
 
+    /// How long until it starts, as "in 40m".
+    func wait(from now: Date) -> String {
+        let wait = Duration.seconds(start.timeIntervalSince(now).rounded(.up))
+            .formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow, maximumUnitCount: 2))
+        return String(localized: "in \(wait)")
+    }
+
     /// Returns nil if the event doesn't touch the day.
     static func project(_ source: SourceEvent, onto day: DateInterval) -> DayEvent? {
         // The second half keeps zero-length events that sit exactly on midnight.

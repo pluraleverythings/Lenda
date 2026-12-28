@@ -76,11 +76,10 @@ final class WeekTests: XCTestCase {
         XCTAssertEqual(week.spans.map(\.line), [0, 1, 0])
     }
 
-    func testTheSplitKeepsReadingOrderAndTheShortestPage() {
-        XCTAssertEqual(Halves.split([50, 10, 10, 10, 10, 10]), 1)
-        XCTAssertEqual(Halves.split([10, 10, 10, 10]), 2)
-        XCTAssertEqual(Halves.split([10, 10, 90]), 2)
-        XCTAssertEqual(Halves.split([10]), 1)
-        XCTAssertEqual(Halves.split([]), 0)
+    func testNextIsTheFirstStillToStartThisWeek() {
+        let events = [event("All day", at(3, 0), at(4, 0), allDay: true), event("On", at(2, 9), at(2, 12)), event("Then", at(5, 9), at(5, 10))]
+        XCTAssertEqual(week(events, now: at(2, 10)).next?.title, "Then")
+        XCTAssertNil(week(events, weekend: false, now: at(2, 10)).next, "on the hidden weekend")
+        XCTAssertNil(week(events, now: at(-3, 10)).next, "another week")
     }
 }

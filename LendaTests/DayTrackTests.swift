@@ -3,12 +3,16 @@ import XCTest
 
 final class DayTrackTests: XCTestCase {
     func testLensSpreadsOnlyTheDaysAroundIt() {
-        let flat = Lens(y: 300), lens = Lens(zoom: 1, y: 300)
-        XCTAssertEqual(flat.y(days: 3), 300 + 3 * Lens.spacing)
-        XCTAssertEqual(lens.y(days: 0), 300)
-        XCTAssertGreaterThan(lens.y(days: 1) - lens.y(days: 0), 24)
-        XCTAssertEqual(lens.y(days: 11) - lens.y(days: 10), Lens.spacing, accuracy: 0.1)
-        XCTAssertEqual(lens.edge(at: 300 + 120), YearDial.width)
+        let flat = Lens(at: 100), lens = Lens(zoom: 1, at: 100)
+        XCTAssertEqual(flat.at(days: 3), 100 + 3 * Lens.spacing)
+        XCTAssertEqual(lens.at(days: 0), 100)
+        XCTAssertGreaterThan(lens.at(days: 1) - lens.at(days: 0), 20)
+        XCTAssertEqual(lens.at(days: 11) - lens.at(days: 10), Lens.spacing, accuracy: 0.1)
+        XCTAssertEqual(lens.rim(at: 100 + 85), Knob.outer)
+        // A place on the rim is found back from where it is drawn, at any distance.
+        XCTAssertEqual(Knob.along(Knob.point(60, 200)), 60, accuracy: 0.01)
+        XCTAssertTrue(Knob.isOnRim(Knob.point(60, Knob.inner + 1)))
+        XCTAssertFalse(Knob.isOnRim(Knob.point(60, Knob.inner - 1)))
     }
 
     /// Days -10...10 on a 700pt screen, with day 2 three screens tall.
@@ -121,5 +125,18 @@ final class DayScrollerTests: XCTestCase {
         reel.measured(0, height: 300)
         try await Task.sleep(for: .milliseconds(800))
         XCTAssertEqual(reel.position, 0, accuracy: 0.01)
+    }
+
+    /// VoiceOver finds content that is only hidden.
+    func test_daysOutOfSight_areTakenOut_alsoFromTheStart() {
+        let content = UIViewController()
+        let scroller = DayScrollController(reel: Reel(position: 0, range: 0...10), content: content)
+        scroller.isShown = false
+        scroller.loadViewIfNeeded()
+        XCTAssertNil(content.view.superview)
+        scroller.isShown = true
+        XCTAssertNotNil(content.view.superview)
+        scroller.isShown = false
+        XCTAssertNil(content.view.superview)
     }
 }

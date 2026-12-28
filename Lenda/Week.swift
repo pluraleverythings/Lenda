@@ -17,6 +17,8 @@ struct Week {
     let spans: [Span]
     /// The hours every day's dial runs over, so that heights compare across the week.
     let hours: ClosedRange<Int>
+    /// The first event still to start, in the week that now is in.
+    let next: DayEvent?
     /// Events that are only on the hidden weekend.
     let hiddenCount: Int
 
@@ -30,6 +32,9 @@ struct Week {
         var written = Set<String>()
         entries = days.map { day in day.events.filter { written.insert($0.occurrence).inserted } }
         hiddenCount = Set(all.flatMap(\.events).map(\.occurrence)).subtracting(written).count
+
+        let isThisWeek = all.contains { $0.interval.start <= now && now < $0.interval.end }
+        next = isThisWeek ? entries.joined().first { !$0.coversDay && $0.start > now } : nil
 
         var spans: [Span] = []
         for (column, day) in days.enumerated() {

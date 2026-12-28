@@ -1,14 +1,21 @@
 import SwiftUI
 
-/// The whole app: one line of header, then the year dial beside the days, from the one in
-/// focus down.
+/// The whole app: one line of header, then the days from the one in focus down, or a week.
+/// The year is on a knob in the corner, with the keys beside it.
 struct AgendaView: View {
     @ObservedObject var store: CalendarStore
     @StateObject private var reel: Reel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("showsWeek") private var showsWeek = false
     @AppStorage("showsWeekend") private var showsWeekend = true
+    /// The week made ready while the days show.
+    @State private var restingWeek: Int?
+    /// Follows `showsWeek` a moment later, because telling every page takes a while.
+    @State private var weekIsInSight = false
+    /// Counts the times the week's list was sent back to now.
+    @State private var homing = 0
     @State private var pickingDate = false
     @State private var pickedDate = Date()
     @State private var draft: EventDraft?
@@ -36,21 +43,38 @@ struct AgendaView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if showsWeek {
-                WeekReel(store: store, reel: reel, showsWeekend: weekendIsOut) { day in
-                    reel.move(to: Double(store.dayIndex(for: day.date)))
-                    showsWeek = false
+            // Both stay, one of them out of sight: building either takes long enough to feel.
+            ZStack {
+                DayScroller(reel: reel, isShown: !showsWeek) { DayReel(store: store, reel: reel).environmentObject(store) }
+                    .ignoresSafeArea(edges: .bottom)
+                    .shown(!showsWeek)
+                if let week = showsWeek ? topWeek : restingWeek {
+                    WeekReel(store: store, week: week, showsWeekend: weekendIsOut, homing: homing, turn: { week in
+                        reel.move(to: Double(store.mainDay(inWeek: week, showsWeekend: weekendIsOut)))
+                    }, open: { day in
+                        reel.move(to: Double(store.dayIndex(for: day.date)))
+                        showsWeek = false
+                    })
+                    .equatable()    // or it is worked out again for every step of a scroll
+                    .environment(\.isInSight, weekIsInSight)
+                    .shown(showsWeek)
                 }
-            } else {
-                HStack(spacing: 0) {
-                    YearDial(store: store, reel: reel)
-                        .zIndex(1)    // its lens lies over the days
-                    DayScroller(reel: reel) { DayReel(store: store, reel: reel).environmentObject(store) }
-                }
-                .ignoresSafeArea(edges: .bottom)
+            }
+            .task(id: showsWeek) {
+                try? await Task.sleep(for: .seconds(0.2))
+                guard !Task.isCancelled else { return }
+                weekIsInSight = showsWeek
+                if !showsWeek { homing += 1 }    // out of sight, ready for next time
+            }
+            .onChange(of: scenePhase) { old, _ in if old == .background { homing += 1 } }
+            // The week out of sight follows once the days have come to rest.
+            .task(id: topWeek) {
+                try? await Task.sleep(for: .seconds(0.4))
+                if !Task.isCancelled { restingWeek = topWeek }
             }
         }
-        .overlay(alignment: .bottom) { addBar.ignoresSafeArea(.keyboard) }
+        .overlay(alignment: .bottomTrailing) { addBar.ignoresSafeArea(.keyboard) }
+        .overlay { knob }    // its lens lies over the keys
         .overlay(alignment: .bottom) {
             if let draft {
                 EventComposer(store: store, draft: draft) { self.draft = nil }
@@ -70,6 +94,7 @@ struct AgendaView: View {
             let oldWeek = store.weekIndex(for: store.date(at: old))
             let leavesWeek = showsWeek && topWeek == oldWeek && oldWeek != store.weekIndex(for: store.today)
             if reel.topDay == old || leavesWeek { reel.move(to: Double(new)) }
+            homing += 1
         }
         // A firm click per day under the lens, where each one is a choice.
         .sensoryFeedback(trigger: reel.topDay) { _, _ in
@@ -80,23 +105,45 @@ struct AgendaView: View {
 
     // MARK: - Adding
 
-    /// The key to add with and, after that, what was added. A week keeps its own key here,
-    /// where the thumb is and the text ends.
+    /// The year in the corner under the thumb, with the key to add with for a cap.
+    private var knob: some View {
+        YearKnob(store: store, reel: reel)
+            .overlay(alignment: .bottomTrailing) {
+                AddKey(write: { compose() }, speak: { compose(speaking: true) }, finishSpeaking: {
+                    // Let go before it was listening: carry on until told to stop.
+                    if draft?.voice.state == .listening { draft?.voice.stop() }
+                })
+                .padding(.trailing, 15).padding(.bottom, 19)
+            }
+            // It stays in place under the panel, because a finger may still be on the key.
+            .accessibilityHidden(draft != nil)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .ignoresSafeArea()    // its centre is the very corner
+    }
+
+    /// Beside it: what to show, and the way back to today. What was added takes their place
+    /// for a while.
     private var addBar: some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            let added = draft == nil ? store.lastAdded : nil
-            // Large type has room for only one of the two.
-            if showsWeek, added == nil || !typeSize.isAccessibilitySize { weekendKey.fixedSize() }
-            if let added { undo(added) }
+        HStack(spacing: 8) {
             Spacer(minLength: 0)
-            AddKey(write: { compose() }, speak: { compose(speaking: true) }, finishSpeaking: {
-                // Let go before it was listening: carry on until told to stop.
-                if draft?.voice.state == .listening { draft?.voice.stop() }
-            })
+            if draft == nil, let added = store.lastAdded {
+                undo(added)
+            } else {
+                // Two rows, so that a calendar's name has room, however long.
+                VStack(alignment: .trailing, spacing: 2) {
+                    if showsWeek { weekendKey }
+                    HStack(spacing: 6) {
+                        CalendarKey(store: store)
+                        todayKey
+                    }
+                }
+                .buttonStyle(KeyStyle())
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            }
         }
-        // It stays in place under the panel, because a finger may still be on the key.
         .accessibilityHidden(draft != nil)
-        .padding(.horizontal, DR.horizontalPadding)
+        .padding(.leading, 10)
+        .padding(.trailing, Knob.outer + 4)
         .padding(.bottom, 8)
         .onChange(of: reel.topDay) { old, _ in
             if let added = store.lastAdded, old == store.dayIndex(for: added.event.slot.start) { store.forgetAdded() }
@@ -105,31 +152,49 @@ struct AgendaView: View {
             // What was just added has to be in sight.
             if let added { bringOutWeekend(for: added.event.slot.start) }
         }
+        .task(id: store.lastAdded) {
+            guard store.lastAdded != nil else { return }
+            try? await Task.sleep(for: undoTime)
+            if !Task.isCancelled, undoProblem == nil { store.forgetAdded() }
+        }
+        .task(id: undoProblem) {
+            guard undoProblem != nil else { return }
+            try? await Task.sleep(for: undoTime)
+            if !Task.isCancelled { store.forgetAdded() }
+        }
         .sensoryFeedback(.success, trigger: store.lastAdded) { $1 != nil }
     }
+
+    /// Finding the key takes longer by ear.
+    private var undoTime: Duration { .seconds(UIAccessibility.isVoiceOverRunning ? 30 : 8) }
 
     /// Its lamp is lit while the weekend shows. Otherwise it says how much is out of sight.
     private var weekendKey: some View {
         let hidden = Week(days: store.days(inWeek: topWeek), calendar: store.calendar,
                           showsWeekend: weekendIsOut, now: store.now()).hiddenCount
         return Button { withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { showsWeekend = !weekendIsOut } } label: {
-            HStack(spacing: 7) {
-                Circle().fill(weekendIsOut ? DR.accent : DR.rule).frame(width: 6, height: 6)
-                Text("weekend").foregroundStyle(DR.ink)
-                if hidden > 0 { Text(hidden, format: .number).fontWeight(.bold).foregroundStyle(DR.accentInk) }
-            }
-            .font(DR.type(.footnote))
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background { Capsule().fill(DR.key).shadow(color: .black.opacity(0.3), radius: 0.5, y: 0.75) }
+            BarKey(title: Text("weekend"), lamp: weekendIsOut ? DR.accent : nil, count: hidden)
         }
-        .buttonStyle(KeyStyle())
-        .dynamicTypeSize(...DR.largestLabel)
-        .padding(.bottom, 8)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(weekendIsOut ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel("Weekend")
         .accessibilityValue(weekendIsOut ? "Shown" : hidden > 0 ? "Hidden, with \(hidden) \(hidden == 1 ? "event" : "events")" : "Hidden")
+        .accessibilityShowsLargeContentViewer { Text("Weekend") }
+    }
+
+    /// Its lamp is lit when you're there.
+    private var todayKey: some View {
+        Button {
+            bringOutWeekend(for: store.today)
+            show(store.today)
+            homing += 1
+        } label: {
+            BarKey(title: Text("today"), lamp: isOnToday ? DR.accent : nil)
+        }
+        .disabled(isOnToday && !showsWeek)    // a week's list may have been scrolled away
+        .accessibilityLabel("Today")
+        .accessibilityValue(isOnToday ? "Showing today" : "")
+        .accessibilityShowsLargeContentViewer { Text("Today") }
     }
 
     private func undo(_ added: SavedEvent) -> some View {
@@ -148,7 +213,6 @@ struct AgendaView: View {
         .font(DR.type(.subheadline))
         .padding(.horizontal, 16)
         .background { RoundedRectangle(cornerRadius: 22).fill(DR.key).shadow(color: .black.opacity(0.25), radius: 5, y: 1) }
-        .padding(.bottom, 6)
     }
 
     private func compose(speaking: Bool = false) {
@@ -158,7 +222,9 @@ struct AgendaView: View {
         // A week marks no other day as the one in focus.
         let day = showsWeek ? store.mainDay(inWeek: topWeek, showsWeekend: showsWeekend) : reel.topDay
         let reader = EventReader(now: store.now(), day: store.date(at: day), calendar: store.calendar)
-        let draft = EventDraft(reader: reader, calendar: store.writableCalendars.first, clock: store.now)
+        let writable = store.writableCalendars
+        let draft = EventDraft(reader: reader, calendar: writable.first { !store.hiddenCalendars.contains($0.id) } ?? writable.first,
+                               clock: store.now)
         if speaking { draft.voice.start() }
         turnedTo = day
         self.draft = draft
@@ -200,26 +266,6 @@ struct AgendaView: View {
             Spacer(minLength: 0)
 
             viewSwitch.fixedSize()
-
-            Button {
-                bringOutWeekend(for: store.today)
-                show(store.today)
-            } label: {
-                HStack(spacing: 7) {
-                    // Large type needs the width for the month; the key keeps its spoken label.
-                    if !typeSize.isAccessibilitySize {
-                        Text("today").font(DR.type(.footnote)).foregroundStyle(DR.inkSecondary)
-                    }
-                    todayKey
-                }
-                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(KeyStyle())
-            .fixedSize()
-            .disabled(isOnToday)
-            .accessibilityLabel("Today")
-            .accessibilityValue(isOnToday ? "Showing today" : "")
         }
         .buttonStyle(.plain)
         .lineLimit(1)
@@ -265,16 +311,6 @@ struct AgendaView: View {
         }
     }
 
-    /// A round key: raised orange when it has somewhere to take you, and at rest with its
-    /// lamp lit while today is on top.
-    private var todayKey: some View {
-        Circle()
-            .fill(isOnToday ? DR.key : DR.accent)
-            .overlay { if isOnToday { Circle().fill(DR.accent).frame(width: 6, height: 6) } }
-            .frame(width: 24, height: 24)
-            .shadow(color: .black.opacity(0.3), radius: 0.5, y: 0.75)
-    }
-
     /// Stays open while the days behind it follow, because the month and year wheels
     /// change the date too and shouldn't close it halfway.
     private var datePicker: some View {
@@ -303,7 +339,7 @@ struct AgendaView: View {
         let target = store.dayIndex(for: date)
         // Rolling past hundreds of days is slow and shows nothing useful.
         let isNear = abs(target - reel.topDay) <= 14 && !reduceMotion
-        withAnimation(showsWeek && isNear ? .snappy : nil) { reel.move(to: Double(target), animated: isNear) }
+        withAnimation(showsWeek && isNear ? .snappy : nil) { reel.move(to: Double(target), animated: isNear && !showsWeek) }
     }
 }
 
@@ -349,6 +385,80 @@ private struct AddKey: View {
             .accessibilityAction(.default, write)
             .accessibilityActions { if VoiceInput.isSupported { Button("Speak a new event", action: speak) } }
     }
+}
+
+private extension View {
+    /// In place either way, but out of sight, reach and VoiceOver unless it is on.
+    func shown(_ isOn: Bool) -> some View {
+        opacity(isOn ? 1 : 0).allowsHitTesting(isOn).accessibilityHidden(!isOn)
+    }
+}
+
+/// A key with a lamp, lit in its colour while what it names is showing.
+private struct BarKey: View {
+    let title: Text
+    let lamp: Color?
+    /// How much is out of sight.
+    var count = 0
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().fill(lamp ?? DR.rule).frame(width: 6, height: 6)
+            title.foregroundStyle(DR.ink)
+            if count > 0 { Text(count, format: .number).fontWeight(.bold).foregroundStyle(DR.accentInk).fixedSize() }
+        }
+        .font(DR.type(.footnote))
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+        .padding(.horizontal, 10)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())    // corners too
+        .background { Capsule().fill(DR.key).shadow(color: .black.opacity(0.3), radius: 0.5, y: 0.75) }
+    }
+}
+
+/// Hold for all the calendars. A tap shows or hides the one that was switched last, or the
+/// first of them until then.
+private struct CalendarKey: View {
+    @ObservedObject var store: CalendarStore
+
+    var body: some View {
+        let calendars = store.calendars
+        let hidden = calendars.filter { store.hiddenCalendars.contains($0.id) }
+        if let quick = calendars.first(where: { $0.id == store.quickCalendar }) ?? calendars.first {
+            let isShown = !hidden.contains(quick)
+            let others = hidden.count - (isShown ? 0 : 1)
+            Menu { list(calendars, anyHidden: !hidden.isEmpty) } label: {
+                BarKey(title: Text(quick.title), lamp: isShown ? quick.color : nil, count: others)
+            } primaryAction: { store.toggle(quick) }
+                .accessibilityLabel("\(quick.title) calendar")
+                .accessibilityValue((isShown ? "Shown" : "Hidden") + (others > 0 ? ", \(others) more hidden" : ""))
+                .accessibilityHint("Shows or hides it. Hold for all calendars.")
+                .menuActionDismissBehavior(.disabled)
+        }
+    }
+
+    @ViewBuilder
+    private func list(_ calendars: [EventCalendar], anyHidden: Bool) -> some View {
+        ForEach(calendars) { calendar in
+            Toggle(isOn: Binding { !store.hiddenCalendars.contains(calendar.id) } set: { _ in store.toggle(calendar) }) {
+                Label { Text(calendar.title) } icon: {
+                    // Menus draw symbols in one colour, unless told that this one has its own.
+                    Image(uiImage: UIImage(systemName: "circle.fill")!.withTintColor(UIColor(calendar.color), renderingMode: .alwaysOriginal))
+                }
+            }
+        }
+        if anyHidden { Button("Show all") { store.showAllCalendars() } }
+    }
+}
+
+private extension EventCalendar {
+    var color: Color { cgColor.map { Color(cgColor: $0) } ?? DR.inkSecondary }
+}
+
+extension EnvironmentValues {
+    /// For pages in UIKit containers, where hiding the container leaves them to VoiceOver.
+    @Entry var isInSight = true
 }
 
 /// Gives a little when pressed. Unlike `.plain` it doesn't fade when disabled, which would

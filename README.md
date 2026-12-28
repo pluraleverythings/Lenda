@@ -6,10 +6,10 @@ A paper agenda for iPhone.
 
 ## What it does
 
-Lenda writes your calendar out like a paper agenda in three columns: the year, the day, and
-what's on.
+Lenda writes your calendar out like a paper agenda: the hours of the day, and what's on
+beside them, with the year in the corner.
 
-- **The year** is an upright dial with a tick per day, and the hours each calendar takes
+- **The year** is on a knob in the corner under your thumb, with a tick per day, and the hours each calendar takes
   stacked on it in its colour. The needle marks the day in focus. Drag it to travel, tap it
   to jump; it runs ten years either way. Rest a finger on it and a lens names the few
   days around it; slide to pick one, with a click for each day.
@@ -22,13 +22,16 @@ what's on.
 - **Add an event by writing one line.** Tap + and write "Lunch with Ana tomorrow at 1", or
   hold + and say it. The page turns to that day and the event is sketched on its dial. If a
   line can be read two ways, the other one is a tap away. Nothing is saved until you press
-  Add, and Undo takes it back.
+  Add, and for a few seconds after that Undo takes it back.
 - **A week on one page.** The **week** key puts a dial per day side by side on one scale, with
-  whole-day events as bars across the days they take. Below, everything on is written small
-  in two columns, each event under its first day, with an arrow on a later day that has
-  nothing else. The dials take the height the text leaves. Swipe for
-  another week, tap a day to open it. The **weekend** key hides Saturday and Sunday, and then
-  counts what is on them.
+  whole-day events as bars across the days they take. The dials stay while the list below
+  scrolls. It opens at the present, with the next event on a key of its own, and has each
+  event under its first day, with an arrow on a later day that has nothing else. Swipe for
+  another week, tap a day to open it.
+- **Keys beside the knob.** Each has a lamp that is lit while what it names is showing.
+  **weekend** hides Saturday and Sunday from the week, and then counts what is on them. The
+  key with a calendar's name shows or hides that one. Hold it for all of them; it then takes
+  the name of the last one you switched.
 - **Scroll to change focus.** Days grow as they reach the top. Tap the month to pick a date.
   The **today** key brings you back, and its lamp is lit when you're there.
 - **Times you can scan.** Hour large, minutes small, and no minutes on the hour. In a
@@ -48,7 +51,7 @@ what's on.
 ## Look & feel
 
 After Dieter Rams' work for Braun. The page is the casing: warm off-white, or charcoal in
-dark mode. Times sit on it like calculator keys, and the year and the day are radio dials.
+dark mode. Times sit on it like calculator keys, the year is a knob, and each day a radio dial.
 Lettering is Helvetica Neue. Orange marks where you are in time and the one thing to press.
 
 Events and titles follow the system text size all the way up. The header, large dates and
@@ -76,7 +79,7 @@ Lenda/
   DayDial.swift                A day as an upright scale
   DayStrip.swift               Which hours a day's dial covers
   EventLine.swift              One event in a large day, and the now line
-  YearDial.swift               The year as an upright tuning dial
+  YearKnob.swift               The year on a knob, a quarter of it in the corner
   TimeBadge.swift              The time badge and its coloured shape
   DaySummarySheet.swift        A day's events and its on-device summary
   SummaryService.swift         Protocol for the summary

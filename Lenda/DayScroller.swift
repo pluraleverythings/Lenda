@@ -7,7 +7,7 @@ final class Reel: ObservableObject {
     fileprivate(set) var track: DayTrack
     /// Set while something other than the scroll view is moving it.
     var isHeld = false
-    /// Set while the year dial has its lens over a few days.
+    /// Set while the year knob has its lens over a few days.
     @Published var isZoomed = false
     fileprivate var scroll: ((Double, Bool) -> Void)?
     fileprivate var trackChanged: (() -> Void)?
@@ -43,6 +43,7 @@ final class Reel: ObservableObject {
 /// layout chasing each other.
 struct DayScroller<Content: View>: UIViewControllerRepresentable {
     let reel: Reel
+    let isShown: Bool
     @ViewBuilder let content: () -> Content
 
     func makeUIViewController(context: Context) -> DayScrollController {
@@ -51,13 +52,22 @@ struct DayScroller<Content: View>: UIViewControllerRepresentable {
         return DayScrollController(reel: reel, content: host)
     }
 
-    func updateUIViewController(_ controller: DayScrollController, context: Context) {}
+    func updateUIViewController(_ controller: DayScrollController, context: Context) {
+        controller.isShown = isShown
+    }
 }
 
 final class DayScrollController: UIViewController, UIScrollViewDelegate {
     private let reel: Reel
     private let content: UIViewController
     private let scrollView = ScrollView()
+    /// Out of sight the content is taken out, still built. Merely hidden, VoiceOver finds it.
+    var isShown = true {
+        didSet {
+            guard isViewLoaded, isShown != oldValue else { return }
+            if isShown { scrollView.addSubview(content.view); pinContent() } else { content.view.removeFromSuperview() }
+        }
+    }
     /// Where an animated move is going. Kept as a position, because the distance to it
     /// changes if a tall day is measured on the way.
     private var goal: Double?
@@ -82,11 +92,10 @@ final class DayScrollController: UIViewController, UIScrollViewDelegate {
         view.addSubview(scrollView)
         addChild(content)
         content.view.backgroundColor = .clear
-        scrollView.addSubview(content.view)
+        if isShown { scrollView.addSubview(content.view) }
         content.didMove(toParent: self)
-        reel.scroll = { [weak self, weak reel] target, animated in
-            // Off screen, as behind the week, there is nothing to scroll.
-            guard let self, view.window != nil else { reel?.position = target; return }
+        reel.scroll = { [weak self] target, animated in
+            guard let self else { return }
             goal = animated ? target : nil
             dragStart = nil
             scrollView.setContentOffset(CGPoint(x: 0, y: self.reel.track.offset(for: target)), animated: animated)
@@ -96,8 +105,10 @@ final class DayScrollController: UIViewController, UIScrollViewDelegate {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // The end of a tall day should come to rest clear of the home indicator.
-        let viewport = view.bounds.height - (view.window?.safeAreaInsets.bottom ?? 0)
+        // The end of a tall day should come to rest clear of the knob and the keys. On a phone
+        // on its side they are off to the right, and there is no height to spare.
+        let isLow = view.bounds.height < DR.lowPage
+        let viewport = view.bounds.height - (isLow ? view.window?.safeAreaInsets.bottom ?? 0 : Knob.outer)
         guard scrollView.frame != view.bounds || reel.track.viewport != viewport else { return }
         scrollView.delegate = nil
         scrollView.frame = view.bounds

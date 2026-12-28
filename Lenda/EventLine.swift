@@ -39,7 +39,7 @@ struct WholeDayBadges: View {
     let isPast: (DayEvent) -> Bool
 
     var body: some View {
-        Wrap(spacing: size == .featured ? 5 : 10, lineSpacing: size == .featured ? 5 : size == .small ? 6 : 2) {
+        Wrap(spacing: size == .featured ? 5 : 10, lineSpacing: 5) {
             ForEach(events) { event in
                 let isPast = isPast(event)
                 EventButton(event: event, gap: 5) {
@@ -58,7 +58,7 @@ struct WholeDayBadges: View {
     }
 
     private func title(of event: DayEvent, isPast: Bool) -> some View {
-        Text(event.title).font(DR.type(size == .small ? .caption : .footnote)).lineLimit(1)
+        Text(event.title).font(DR.type(.footnote)).lineLimit(1)
             .foregroundStyle(isPast ? DR.inkSecondary : DR.ink)
     }
 }

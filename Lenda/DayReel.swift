@@ -329,9 +329,7 @@ private struct FeaturedDay: View {
             return (String(localized: "now"), current)
         }
         return day.timedEvents.first { $0.start > now }.map {
-            let wait = Duration.seconds($0.start.timeIntervalSince(now).rounded(.up))
-                .formatted(.units(allowed: [.hours, .minutes], width: .narrow))
-            return (String(localized: "in \(wait)"), $0)
+            ($0.wait(from: now), $0)
         }
     }
 }

@@ -1,22 +1,19 @@
 import SwiftUI
 
-/// Type sizes for a time: large beside a dial, in the plain text of the other days, or in
-/// the smaller text of a week.
+/// Type sizes for a time: large beside a dial, or in plain text.
 enum BadgeSize {
-    case featured, plain, small
+    case featured, plain
 
     var hourFont: Font {
         switch self {
         case .featured: DR.type(.headline, .semibold)
         case .plain: DR.type(.footnote, .semibold)
-        case .small: DR.type(.caption, .semibold)
         }
     }
     var minuteFont: Font { self == .featured ? DR.type(.caption2, .medium) : DR.type(.caption2) }
     /// Lines the tops of the minutes up with the top of the hour.
     var minuteRaise: CGFloat { self == .featured ? 4 : 1.5 }
-    /// Lines of the smallest type sit further apart, to be easier to hit.
-    var lineSpacing: CGFloat { self == .plain ? 4 : 6 }
+    var lineSpacing: CGFloat { self == .featured ? 6 : 4 }
 }
 
 /// Hour large, minutes small and raised. Always as wide as the widest time.

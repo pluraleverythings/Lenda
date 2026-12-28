@@ -31,6 +31,8 @@ enum DR {
     /// The header stops growing here, or it would no longer fit on one line.
     static let largestLabel = DynamicTypeSize.accessibility2
     static let horizontalPadding: CGFloat = 16
+    /// Pages lower than this are on a phone on its side.
+    static let lowPage: CGFloat = 500
 
     /// Helvetica Neue, the closest system face to the Akzidenz-Grotesk on Braun products.
     /// Scales with the system text size, and steps up for Bold Text, which custom faces
