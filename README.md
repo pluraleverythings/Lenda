@@ -23,6 +23,12 @@ what's on.
   hold + and say it. The page turns to that day and the event is sketched on its dial. If a
   line can be read two ways, the other one is a tap away. Nothing is saved until you press
   Add, and Undo takes it back.
+- **A week on one page.** The **week** key puts a dial per day side by side on one scale, with
+  whole-day events as bars across the days they take. Below, everything on is written small
+  in two columns, each event under its first day, with an arrow on a later day that has
+  nothing else. The dials take the height the text leaves. Swipe for
+  another week, tap a day to open it. The **weekend** key hides Saturday and Sunday, and then
+  counts what is on them.
 - **Scroll to change focus.** Days grow as they reach the top. Tap the month to pick a date.
   The **today** key brings you back, and its lamp is lit when you're there.
 - **Times you can scan.** Hour large, minutes small, and no minutes on the hour. In a
@@ -56,10 +62,12 @@ fixed; VoiceOver reads the full date and every event instead.
 Lenda/
   LendaApp.swift               @main, wires up CalendarStore
   ContentView.swift            Access states, refresh on activation and day change
-  AgendaView.swift             Header and date picker, over the year dial and the days
+  AgendaView.swift             Header and date picker, over the days or the week
   DayScroller.swift            Native scrolling, turned into a position in days
   DayTrack.swift               The arithmetic of that: distances, resting places, steps
   DayReel.swift                Lays out the days from that position, plain or large
+  WeekReel.swift               The weeks as pages: dials above, text below
+  Week.swift                   What a week's page shows: days, scale, spans, each event once
   EventComposer.swift          The panel for a new event
   EventDraft.swift             The event being written, from the line, the pickers and the model
   EventReader.swift            Fixed rules that read a day and time out of a line (English)

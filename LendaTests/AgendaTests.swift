@@ -8,6 +8,8 @@ final class AgendaTests: XCTestCase {
     private var clock = TestDate.referenceToday
     private var window: UIWindow!
     private let source = FakeCalendarSource()
+    /// Its own, so that the view last used in the simulator makes no difference.
+    private let settings = UserDefaults(suiteName: "AgendaTests")!
 
     private func hostPlanner() async throws -> CalendarStore {
         let store = CalendarStore(source: source, calendar: TestDate.mondayCalendar,
@@ -16,12 +18,13 @@ final class AgendaTests: XCTestCase {
         // Without a scene the window never draws.
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: AgendaView(store: store))
+        window.rootViewController = UIHostingController(rootView: AgendaView(store: store).defaultAppStorage(settings))
         window.makeKeyAndVisible()
         await settle()
         return store
     }
 
+    override func setUp() async throws { settings.removePersistentDomain(forName: "AgendaTests") }
     override func tearDown() async throws { window = nil }
 
     private func settle() async { try? await Task.sleep(for: .milliseconds(400)) }
@@ -81,6 +84,29 @@ final class AgendaTests: XCTestCase {
         store.dayChanged()
         await settle()
         XCTAssertEqual(try topDay(), 10, accuracy: 0.01)
+    }
+
+    func test_newWeek_isFollowedFromAnyDayOfThisWeek() async throws {
+        let store = try await hostPlanner()
+        try scroller().contentOffset.y += DayTrack.step * 4
+        await settle()
+        settings.set(true, forKey: "showsWeek")
+        await settle()
+        clock = TestDate.date(day: 11, hour: 8)
+        store.dayChanged()
+        await settle()
+        settings.set(false, forKey: "showsWeek")
+        await settle()
+        XCTAssertEqual(try topDay(), 4, accuracy: 0.01, "still the same week")
+
+        settings.set(true, forKey: "showsWeek")
+        await settle()
+        clock = TestDate.date(day: 17, hour: 8)
+        store.dayChanged()
+        await settle()
+        settings.set(false, forKey: "showsWeek")
+        await settle()
+        XCTAssertEqual(try topDay(), 7, accuracy: 0.01)
     }
 
     func test_calendarChange_redraws() async throws {

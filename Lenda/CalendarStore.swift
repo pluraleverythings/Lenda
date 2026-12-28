@@ -102,6 +102,12 @@ final class CalendarStore: ObservableObject {
         return week * 7 + min(6, max(0, Int(days)))
     }
 
+    /// The day a week stands for when none in it was chosen: today, or else the first shown.
+    func mainDay(inWeek week: Int, showsWeekend: Bool) -> Int {
+        if week == weekIndex(for: today) { return dayIndex(for: today) }
+        return week * 7 + (days(inWeek: week).firstIndex { showsWeekend || !calendar.isDateInWeekend($0.date) } ?? 0)
+    }
+
     func date(at index: Int) -> Date {
         let first = weekStart(at: 0)
         return startOfDay(calendar.date(byAdding: .day, value: index, to: first) ?? first)

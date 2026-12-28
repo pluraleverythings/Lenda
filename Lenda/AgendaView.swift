@@ -7,6 +7,8 @@ struct AgendaView: View {
     @StateObject private var reel: Reel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage("showsWeek") private var showsWeek = false
+    @AppStorage("showsWeekend") private var showsWeekend = true
     @State private var pickingDate = false
     @State private var pickedDate = Date()
     @State private var draft: EventDraft?
@@ -21,17 +23,32 @@ struct AgendaView: View {
     }
 
     private var todayIndex: Int { store.dayIndex(for: store.today) }
-    private var isOnToday: Bool { abs(reel.position - Double(todayIndex)) < 0.1 }
+    private var topWeek: Int { store.weekIndex(for: store.date(at: reel.topDay)) }
+    private var isOnToday: Bool {
+        guard showsWeek else { return abs(reel.position - Double(todayIndex)) < 0.1 }
+        return topWeek == store.weekIndex(for: store.today) && (weekendIsOut || !store.calendar.isDateInWeekend(store.today))
+    }
+    /// Also while an event is being written for it, so that there is a dial to sketch it on.
+    private var weekendIsOut: Bool {
+        showsWeekend || (draft != nil && turnedTo.map { store.calendar.isDateInWeekend(store.date(at: $0)) } == true)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            HStack(spacing: 0) {
-                YearDial(store: store, reel: reel)
-                    .zIndex(1)    // its lens lies over the days
-                DayScroller(reel: reel) { DayReel(store: store, reel: reel) }
+            if showsWeek {
+                WeekReel(store: store, reel: reel, showsWeekend: weekendIsOut) { day in
+                    reel.move(to: Double(store.dayIndex(for: day.date)))
+                    showsWeek = false
+                }
+            } else {
+                HStack(spacing: 0) {
+                    YearDial(store: store, reel: reel)
+                        .zIndex(1)    // its lens lies over the days
+                    DayScroller(reel: reel) { DayReel(store: store, reel: reel) }
+                }
+                .ignoresSafeArea(edges: .bottom)
             }
-            .ignoresSafeArea(edges: .bottom)
         }
         .overlay(alignment: .bottom) { addBar.ignoresSafeArea(.keyboard) }
         .overlay(alignment: .bottom) {
@@ -45,8 +62,10 @@ struct AgendaView: View {
         .animation(.snappy(duration: 0.25), value: draft == nil)
         // The index, not the date: a new time zone gives the same day another midnight.
         .onChange(of: todayIndex) { old, new in
-            // Someone looking at today when it rolls over still wants today.
-            if reel.topDay == old { reel.move(to: Double(new)) }
+            // Someone looking at today, or this week, when it rolls over still wants that.
+            let oldWeek = store.weekIndex(for: store.date(at: old))
+            let leavesWeek = showsWeek && topWeek == oldWeek && oldWeek != store.weekIndex(for: store.today)
+            if reel.topDay == old || leavesWeek { reel.move(to: Double(new)) }
         }
         // A firm click per day under the lens, where each one is a choice.
         .sensoryFeedback(trigger: reel.topDay) { _, _ in
@@ -57,29 +76,62 @@ struct AgendaView: View {
 
     // MARK: - Adding
 
-    /// The key to add with and, after that, what was added.
+    /// The key to add with and, after that, what was added. A week keeps its own key here,
+    /// where the thumb is and the text ends.
     private var addBar: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            if draft == nil, let added = store.lastAdded { undo(added) }
+            let added = draft == nil ? store.lastAdded : nil
+            // Large type has room for only one of the two.
+            if showsWeek, added == nil || !typeSize.isAccessibilitySize { weekendKey.fixedSize() }
+            if let added { undo(added) }
             Spacer(minLength: 0)
             AddKey(write: { compose() }, speak: { compose(speaking: true) }, finishSpeaking: {
                 // Let go before it was listening: carry on until told to stop.
                 if draft?.voice.state == .listening { draft?.voice.stop() }
             })
-            // It stays in place under the panel, because the finger may still be on it.
-            .accessibilityHidden(draft != nil)
         }
+        // It stays in place under the panel, because a finger may still be on the key.
+        .accessibilityHidden(draft != nil)
         .padding(.horizontal, DR.horizontalPadding)
         .padding(.bottom, 8)
         .onChange(of: reel.topDay) { old, _ in
             if let added = store.lastAdded, old == store.dayIndex(for: added.event.slot.start) { store.forgetAdded() }
         }
+        .onChange(of: store.lastAdded) { _, added in
+            // What was just added has to be in sight.
+            if let added { bringOutWeekend(for: added.event.slot.start) }
+        }
         .sensoryFeedback(.success, trigger: store.lastAdded) { $1 != nil }
+    }
+
+    /// Its lamp is lit while the weekend shows. Otherwise it says how much is out of sight.
+    private var weekendKey: some View {
+        let hidden = Week(days: store.days(inWeek: topWeek), calendar: store.calendar,
+                          showsWeekend: weekendIsOut, now: store.now()).hiddenCount
+        return Button { withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { showsWeekend = !weekendIsOut } } label: {
+            HStack(spacing: 7) {
+                Circle().fill(weekendIsOut ? DR.accent : DR.rule).frame(width: 6, height: 6)
+                Text("weekend").foregroundStyle(DR.ink)
+                if hidden > 0 { Text(hidden, format: .number).fontWeight(.bold).foregroundStyle(DR.accentInk) }
+            }
+            .font(DR.type(.footnote))
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background { Capsule().fill(DR.key).shadow(color: .black.opacity(0.3), radius: 0.5, y: 0.75) }
+        }
+        .buttonStyle(KeyStyle())
+        .dynamicTypeSize(...DR.largestLabel)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(weekendIsOut ? [.isButton, .isSelected] : .isButton)
+        .accessibilityLabel("Weekend")
+        .accessibilityValue(weekendIsOut ? "Shown" : hidden > 0 ? "Hidden, with \(hidden) \(hidden == 1 ? "event" : "events")" : "Hidden")
     }
 
     private func undo(_ added: SavedEvent) -> some View {
         HStack(spacing: 12) {
             Text(undoProblem ?? String(localized: "Added \(added.event.title)")).lineLimit(undoProblem == nil ? 1 : 3)
+                .minimumScaleFactor(0.85)
                 .foregroundStyle(undoProblem == nil ? DR.ink : DR.error)
             Button {
                 do { try store.undoAdd() } catch { undoProblem = error.localizedDescription }
@@ -99,10 +151,12 @@ struct AgendaView: View {
         guard draft == nil else { return }
         store.forgetAdded()
         undoProblem = nil
-        let reader = EventReader(now: store.now(), day: store.date(at: reel.topDay), calendar: store.calendar)
+        // A week marks no other day as the one in focus.
+        let day = showsWeek ? store.mainDay(inWeek: topWeek, showsWeekend: showsWeekend) : reel.topDay
+        let reader = EventReader(now: store.now(), day: store.date(at: day), calendar: store.calendar)
         let draft = EventDraft(reader: reader, calendar: store.writableCalendars.first, clock: store.now)
         if speaking { draft.voice.start() }
-        turnedTo = reel.topDay
+        turnedTo = day
         self.draft = draft
     }
 
@@ -123,8 +177,11 @@ struct AgendaView: View {
                 pickingDate = true
             } label: {
                 HStack(spacing: 6) {
-                    Text(store.date(at: reel.topDay).formatted(.dateTime.month(.wide).year()))
-                        .font(DR.type(.headline)).foregroundStyle(DR.ink)
+                    ViewThatFits(in: .horizontal) {
+                        Text(title(short: false))
+                        Text(title(short: true))
+                    }
+                    .font(DR.type(.headline)).foregroundStyle(DR.ink)
                     Image(systemName: "chevron.down")
                         .font(DR.type(.caption2, .semibold))
                         .foregroundStyle(DR.inkSecondary)
@@ -132,12 +189,18 @@ struct AgendaView: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
+            .accessibilityLabel(title(short: false))
             .accessibilityHint("Choose a date to jump to")
             .popover(isPresented: $pickingDate) { datePicker }
 
-            Spacer()
+            Spacer(minLength: 0)
 
-            Button { show(store.today) } label: {
+            viewSwitch.fixedSize()
+
+            Button {
+                bringOutWeekend(for: store.today)
+                show(store.today)
+            } label: {
                 HStack(spacing: 7) {
                     // Large type needs the width for the month; the key keeps its spoken label.
                     if !typeSize.isAccessibilitySize {
@@ -149,6 +212,7 @@ struct AgendaView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(KeyStyle())
+            .fixedSize()
             .disabled(isOnToday)
             .accessibilityLabel("Today")
             .accessibilityValue(isOnToday ? "Showing today" : "")
@@ -158,6 +222,43 @@ struct AgendaView: View {
         .minimumScaleFactor(0.7)
         .dynamicTypeSize(...DR.largestLabel)
         .padding(.horizontal, DR.horizontalPadding)
+    }
+
+    /// The month or, on a week, its dates. The year only when it isn't this one, or never if
+    /// a week has to be short.
+    private func title(short: Bool) -> String {
+        guard showsWeek else {
+            return store.date(at: reel.topDay).formatted(.dateTime.month(short ? .abbreviated : .wide).year())
+        }
+        let days = store.days(inWeek: topWeek).filter { weekendIsOut || !store.calendar.isDateInWeekend($0.date) }
+        guard let first = days.first?.date, let last = days.last?.date else { return "" }
+        // An interval across two years names them whether asked to or not.
+        if short { return [first, last].map { $0.formatted(.dateTime.day().month(.abbreviated)) }.joined(separator: "–") }
+        let isThisYear = [first, last].contains { store.calendar.isDate($0, equalTo: store.today, toGranularity: .year) }
+        let format = Date.IntervalFormatStyle().day().month(.abbreviated)
+        return (isThisYear ? format : format.year()).format(first..<last)
+    }
+
+    /// Two keys side by side, the one in use raised. Large type has room only for the other.
+    private var viewSwitch: some View {
+        HStack(spacing: 0) {
+            ForEach(typeSize.isAccessibilitySize ? [!showsWeek] : [false, true], id: \.self) { isWeek in
+                let isOn = showsWeek == isWeek
+                Button { showsWeek = isWeek } label: {
+                    Text(isWeek ? "week" : "day").font(DR.type(.footnote, isOn ? .medium : .regular))
+                        .foregroundStyle(isOn ? DR.ink : DR.inkSecondary)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 28)
+                        .background {
+                            if isOn { Capsule().fill(DR.key).shadow(color: .black.opacity(0.3), radius: 0.5, y: 0.75) }
+                        }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(isWeek ? "Week view" : "Day view")
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
     }
 
     /// A round key: raised orange when it has somewhere to take you, and at rest with its
@@ -179,17 +280,26 @@ struct AgendaView: View {
             .datePickerStyle(.graphical)
             .labelsHidden()
             .tint(DR.accentInk)
-            .onChange(of: pickedDate) { _, date in show(date) }
+            .onChange(of: pickedDate) { _, date in
+                bringOutWeekend(for: date)
+                show(date)
+            }
             .frame(width: 320)
             .padding(12)
             .presentationCompactAdaptation(.popover)
             .presentationBackground(DR.key)
     }
 
+    /// For a date that was asked for and has to be in sight.
+    private func bringOutWeekend(for date: Date) {
+        if showsWeek, store.calendar.isDateInWeekend(date) { showsWeekend = true }
+    }
+
     private func show(_ date: Date) {
         let target = store.dayIndex(for: date)
         // Rolling past hundreds of days is slow and shows nothing useful.
-        reel.move(to: Double(target), animated: abs(target - reel.topDay) <= 14 && !reduceMotion)
+        let isNear = abs(target - reel.topDay) <= 14 && !reduceMotion
+        withAnimation(showsWeek && isNear ? .snappy : nil) { reel.move(to: Double(target), animated: isNear) }
     }
 }
 

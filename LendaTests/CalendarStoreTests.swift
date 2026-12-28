@@ -243,6 +243,15 @@ final class CalendarStoreTests: XCTestCase {
         XCTAssertEqual(store.days(inWeek: 0).map(\.allDayEvents.count), [0, 1, 0, 0, 0, 0, 0])
     }
 
+    func test_aWeeksMainDay_isTodayOrTheFirstShown() async {
+        let store = CalendarStore(source: FakeCalendarSource(), calendar: TestDate.calendar,
+                                  now: { TestDate.referenceToday })
+        await store.becameActive()
+        XCTAssertEqual(store.mainDay(inWeek: 0, showsWeekend: false), store.dayIndex(for: store.today))
+        XCTAssertEqual(store.mainDay(inWeek: 1, showsWeekend: true), 7)
+        XCTAssertEqual(store.mainDay(inWeek: 1, showsWeekend: false), 8)
+    }
+
     func test_failedWrites_changeNothing_andUndoCanBeTriedAgain() async throws {
         let source = FakeCalendarSource()
         let store = makeStore(source)

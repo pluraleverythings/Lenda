@@ -153,7 +153,7 @@ private struct PlainDay: View {
             VStack(alignment: .leading, spacing: 4) {
                 if typeSize.isAccessibilitySize { date }
                 if !day.allDayEvents.isEmpty {
-                    WholeDayBadges(events: day.allDayEvents, size: .plain, isPast: day.date < today)
+                    WholeDayBadges(events: day.allDayEvents, size: .plain) { _ in day.date < today }
                 }
                 ForEach(day.timedEvents) { event in
                     EventButton(event: event, gap: 4) {
@@ -236,7 +236,7 @@ private struct FeaturedDay: View {
                     .buttonStyle(.plain)
                     .dayLabel(day, today: today, status: isToday ? upNext(now).map { "\($0.when), \($0.event.title)" } : nil)
                 if !day.allDayEvents.isEmpty {
-                    WholeDayBadges(events: day.allDayEvents, size: .featured, isPast: day.date < today)
+                    WholeDayBadges(events: day.allDayEvents, size: .featured) { _ in day.date < today }
                 }
                 HStack(alignment: .top, spacing: Columns.gap) {
                     DayDial(day: day, strip: strip, calendar: calendar, now: isToday ? now : nil, outline: outline, size: prominence)

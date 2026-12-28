@@ -84,11 +84,12 @@ final class DayScrollController: UIViewController, UIScrollViewDelegate {
         content.view.backgroundColor = .clear
         scrollView.addSubview(content.view)
         content.didMove(toParent: self)
-        reel.scroll = { [weak self] target, animated in
-            guard let self else { return }
+        reel.scroll = { [weak self, weak reel] target, animated in
+            // Off screen, as behind the week, there is nothing to scroll.
+            guard let self, view.window != nil else { reel?.position = target; return }
             goal = animated ? target : nil
             dragStart = nil
-            scrollView.setContentOffset(CGPoint(x: 0, y: reel.track.offset(for: target)), animated: animated)
+            scrollView.setContentOffset(CGPoint(x: 0, y: self.reel.track.offset(for: target)), animated: animated)
         }
         reel.trackChanged = { [weak self] in self?.fitTrack() }
     }

@@ -36,18 +36,19 @@ struct NowMarker: View {
 struct WholeDayBadges: View {
     let events: [DayEvent]
     let size: BadgeSize
-    let isPast: Bool
+    let isPast: (DayEvent) -> Bool
 
     var body: some View {
-        Wrap(spacing: size == .featured ? 5 : 10, lineSpacing: size == .featured ? 5 : 2) {
+        Wrap(spacing: size == .featured ? 5 : 10, lineSpacing: size == .featured ? 5 : size == .small ? 6 : 2) {
             ForEach(events) { event in
+                let isPast = isPast(event)
                 EventButton(event: event, gap: 5) {
                     if size == .featured {
-                        title(of: event)
+                        title(of: event, isPast: isPast)
                             .padding(.leading, 9).padding(.trailing, 6).padding(.vertical, 4)
                             .background { BadgeShape(color: event.color, isPast: isPast, gap: 0) }
                     } else {
-                        title(of: event)
+                        title(of: event, isPast: isPast)
                             .padding(.leading, 7)
                             .overlay(alignment: .leading) { event.color.opacity(isPast ? 0.5 : 1).frame(width: 3) }
                     }
@@ -56,8 +57,8 @@ struct WholeDayBadges: View {
         }
     }
 
-    private func title(of event: DayEvent) -> some View {
-        Text(event.title).font(DR.type(.footnote)).lineLimit(1)
+    private func title(of event: DayEvent, isPast: Bool) -> some View {
+        Text(event.title).font(DR.type(size == .small ? .caption : .footnote)).lineLimit(1)
             .foregroundStyle(isPast ? DR.inkSecondary : DR.ink)
     }
 }

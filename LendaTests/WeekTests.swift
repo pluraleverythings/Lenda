@@ -1,0 +1,86 @@
+import XCTest
+@testable import Lenda
+
+final class WeekTests: XCTestCase {
+    private var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Rome")!
+        calendar.firstWeekday = 2
+        return calendar
+    }()
+
+    /// Hours from Monday 28 December 2026, 00:00.
+    private func at(_ day: Int, _ hour: Int) -> Date {
+        let monday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 28))!
+        return calendar.date(byAdding: DateComponents(day: day, hour: hour), to: monday)!
+    }
+
+    private func event(_ title: String, _ start: Date, _ end: Date, allDay: Bool = false) -> SourceEvent {
+        SourceEvent(id: title, title: title, start: start, end: end, isAllDay: allDay, location: nil,
+                    calendarName: nil, cgColor: nil, isReadOnly: false)
+    }
+
+    private func week(_ events: [SourceEvent], weekend: Bool = true, now: Date? = nil) -> Week {
+        let days = (0..<7).map { DayBucket(interval: DateInterval(start: at($0, 0), end: at($0 + 1, 0)), sources: events) }
+        return Week(days: days, calendar: calendar, showsWeekend: weekend, now: now ?? at(-7, 12))
+    }
+
+    func testEveryDaySharesOneScale() {
+        let week = week([event("Early", at(0, 6), at(0, 7)), event("Late", at(3, 21), at(3, 22))])
+        XCTAssertEqual(week.hours, 6...22)
+        XCTAssertEqual(week.days.map { week.strip(for: $0).fraction($0.date.addingTimeInterval(14 * 3600)) },
+                       Array(repeating: 0.5, count: 7))
+    }
+
+    func testANightThatRunsOnDoesntStretchTheScale() {
+        XCTAssertEqual(week([event("Party", at(3, 21), at(4, 2))]).hours, 8...24)
+        XCTAssertEqual(week([event("Night shift", at(3, 22), at(4, 9))]).hours, 0...24)
+    }
+
+    func testNowOnlyStretchesTheScaleInItsOwnWeek() {
+        XCTAssertEqual(week([], now: at(2, 5)).hours, 5...20)
+        XCTAssertEqual(week([], now: at(9, 5)).hours, 8...20)
+    }
+
+    func testHidingTheWeekendDropsItsDaysAndTheirPullOnTheScale() {
+        let events = [event("Brunch", at(5, 11), at(5, 12)), event("Cinema", at(6, 22), at(6, 23))]
+        XCTAssertEqual(week(events).days.count, 7)
+        let short = week(events, weekend: false)
+        XCTAssertEqual(short.days.map(\.date), (0..<5).map { at($0, 0) })
+        XCTAssertEqual(short.hours, 8...20)
+        XCTAssertEqual(short.hiddenCount, 2)
+        XCTAssertEqual(week(events).hiddenCount, 0)
+    }
+
+    func testAnEventIsHiddenOnlyIfNoVisibleDayHasIt() {
+        let short = week([event("Trip", at(4, 0), at(7, 0), allDay: true), event("Fair", at(5, 0), at(7, 0), allDay: true)], weekend: false)
+        XCTAssertEqual(short.hiddenCount, 1)
+    }
+
+    func testAnEventOverSeveralDaysIsWrittenOnce() {
+        let week = week([event("Offsite", at(0, 0), at(3, 0), allDay: true), event("Party", at(3, 21), at(4, 2)),
+                         event("Conference", at(-3, 0), at(1, 0), allDay: true)])
+        XCTAssertEqual(week.entries.map { $0.map(\.title) }, [["Conference", "Offsite"], [], [], ["Party"], [], [], []])
+    }
+
+    func testRepeatsOfOneEventAreEachWritten() {
+        let week = week([event("Standup", at(0, 9), at(0, 10)), event("Standup", at(1, 9), at(1, 10))])
+        XCTAssertEqual(week.entries.prefix(2).map(\.count), [1, 1])
+    }
+
+    func testWholeDayEventsSpanTheirDaysOnTheFirstFreeLine() {
+        let week = week([event("A", at(0, 0), at(3, 0), allDay: true), event("B", at(2, 0), at(4, 0), allDay: true),
+                         event("C", at(3, 0), at(9, 0), allDay: true)])
+        XCTAssertEqual(week.spans.map(\.event.title), ["A", "B", "C"])
+        XCTAssertEqual(week.spans.map(\.columns), [0...2, 2...3, 3...6])
+        XCTAssertEqual(week.spans.map(\.line), [0, 1, 0])
+    }
+
+    func testTheSplitKeepsReadingOrderAndTheShortestPage() {
+        XCTAssertEqual(Halves.split([50, 10, 10, 10, 10, 10]), 1)
+        XCTAssertEqual(Halves.split([10, 10, 10, 10]), 2)
+        XCTAssertEqual(Halves.split([10, 10, 90]), 2)
+        XCTAssertEqual(Halves.split([10]), 1)
+        XCTAssertEqual(Halves.split([]), 0)
+    }
+}

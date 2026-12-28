@@ -12,14 +12,16 @@ struct DayDial: View {
     var outline: Outline?
     /// From a thin line of bands (0) to the full dial (1).
     var size: Double = 1
+    var width = Self.width
+    /// Room left of the track. Without enough for lettering, there is none.
+    var gutter = Self.lettering
 
-    /// Hour lettering and the widest track.
     static let width: CGFloat = 56
-    private static let trackWidth: CGFloat = 36
+    static let lettering: CGFloat = 20
 
     var body: some View {
         Canvas { context, canvas in
-            let trackWidth: CGFloat = 6 + (Self.trackWidth - 6) * CGFloat(size)
+            let trackWidth: CGFloat = 6 + (canvas.width - gutter - 6) * CGFloat(size)
             let track = CGRect(x: canvas.width - trackWidth, y: 0, width: trackWidth, height: canvas.height)
             func y(_ date: Date) -> CGFloat { CGFloat(strip.fraction(date)) * canvas.height }
 
@@ -49,7 +51,7 @@ struct DayDial: View {
                 context.fill(shape, with: .color(DR.key.opacity(0.85)))
                 context.stroke(shape, with: .color(outline.color), style: StrokeStyle(lineWidth: 2, dash: [4, 2.5]))
             }
-            for tick in strip.ticks {
+            for tick in gutter < Self.lettering ? [] : strip.ticks {
                 let label = Text(ClockTime(tick).hour)
                     .font(.custom("Helvetica Neue", fixedSize: 11)).foregroundStyle(DR.inkSecondary)
                 context.draw(label, at: CGPoint(x: track.minX - 5, y: min(max(y(tick), 7), canvas.height - 7)),
@@ -64,7 +66,7 @@ struct DayDial: View {
                 context.fill(needle, with: .color(DR.accent))
             }
         }
-        .frame(width: Self.width)
+        .frame(width: width)
         .accessibilityHidden(true)
     }
 }

@@ -37,6 +37,7 @@ struct YearDial: View {
                 if !Task.isCancelled { openLens() }
             }
             .onChange(of: isTouched) { _, isTouched in if !isTouched { release() } }
+            .onDisappear { release() }    // the week can take its place under a finger
             .accessibilityElement()
             .accessibilityLabel("Year dial")
             .accessibilityHint("Swipe up or down to move a week")

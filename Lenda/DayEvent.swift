@@ -4,7 +4,7 @@ import SwiftUI
 /// they touch. `start` and `end` stay the event's real dates; `day` says which part of
 /// it this entry is about.
 struct DayEvent: Identifiable, Equatable {
-    let id: String
+    let sourceID: String
     let title: String
     let start: Date
     let end: Date
@@ -17,6 +17,11 @@ struct DayEvent: Identifiable, Equatable {
     let link: URL?
     let calendarName: String?
 
+    /// The same on every day the event touches. Repeats share an identifier, so the start
+    /// is part of it.
+    var occurrence: String { "\(sourceID)#\(start.timeIntervalSince1970)" }
+    var id: String { "\(occurrence)#\(day.start.timeIntervalSince1970)" }
+
     /// Returns nil if the event doesn't touch the day.
     static func project(_ source: SourceEvent, onto day: DateInterval) -> DayEvent? {
         // The second half keeps zero-length events that sit exactly on midnight.
@@ -24,8 +29,7 @@ struct DayEvent: Identifiable, Equatable {
               source.end > day.start || source.start >= day.start else { return nil }
         let link = source.location?.firstMatch(of: linkPattern).flatMap { URL(string: String($0.output)) }
         return DayEvent(
-            // Occurrences of a recurring event share an identifier, so the start is part of it.
-            id: "\(source.id)#\(source.start.timeIntervalSince1970)#\(day.start.timeIntervalSince1970)",
+            sourceID: source.id,
             title: source.title,
             start: source.start,
             end: source.end,
