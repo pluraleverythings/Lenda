@@ -24,7 +24,8 @@ what's on.
   joined badges with a dot where one runs into the next. Overlapping events stack like
   cards, the earlier one showing from behind for as long as it lasts.
 - **Nothing is hidden.** There is never a "+3 more"; a day too long for the screen scrolls.
-  Whole-day events share one line that scrolls sideways.
+  Whole-day events sit side by side, and the day in focus drops its second lines when that
+  makes it fit.
 - **Always current.** Calendar changes appear by themselves. Cancelled events and
   invitations you declined are left out. So are the "Free" and "Busy" copies from a calendar
   that is shared as availability only, unless a "Busy" is the only sign that you're taken.

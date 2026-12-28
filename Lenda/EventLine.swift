@@ -32,45 +32,65 @@ struct NowMarker: View {
     }
 }
 
-/// The whole-day events, side by side on one line however many there are. It scrolls
-/// sideways, and runs to the edge of the screen so a cut-off title shows there is more.
-struct WholeDayStrip: View {
+/// The whole-day events, side by side over as few lines as they need.
+struct WholeDayBadges: View {
     let events: [DayEvent]
     let size: BadgeSize
     let isPast: Bool
-    /// Room to the left it may scroll through.
-    var leading: CGFloat = 0
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: size == .featured ? 6 : 12) {
-                ForEach(events) { event in
-                    EventButton(event: event, gap: 8) {
-                        if size == .featured {
-                            title(of: event)
-                                .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 5)
-                                .background { BadgeShape(color: event.color, isPast: isPast, gap: 0) }
-                        } else {
-                            title(of: event)
-                                .padding(.leading, 7)
-                                .overlay(alignment: .leading) { event.color.opacity(isPast ? 0.5 : 1).frame(width: 3) }
-                        }
+        Wrap(spacing: size == .featured ? 5 : 10, lineSpacing: size == .featured ? 5 : 2) {
+            ForEach(events) { event in
+                EventButton(event: event, gap: 5) {
+                    if size == .featured {
+                        title(of: event)
+                            .padding(.leading, 9).padding(.trailing, 6).padding(.vertical, 4)
+                            .background { BadgeShape(color: event.color, isPast: isPast, gap: 0) }
+                    } else {
+                        title(of: event)
+                            .padding(.leading, 7)
+                            .overlay(alignment: .leading) { event.color.opacity(isPast ? 0.5 : 1).frame(width: 3) }
                     }
                 }
             }
-            .padding(.bottom, 1)    // the shadow under a key
         }
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        .contentMargins(.leading, leading, for: .scrollContent)
-        .contentMargins(.trailing, DR.horizontalPadding, for: .scrollContent)
-        .padding(.leading, -leading)
-        .padding(.trailing, -DR.horizontalPadding)
     }
 
     private func title(of event: DayEvent) -> some View {
         Text(event.title).font(DR.type(.footnote)).lineLimit(1)
             .foregroundStyle(isPast ? DR.inkSecondary : DR.ink)
+    }
+}
+
+/// Lines of views, each on the first line with room for it, so short ones fill the gaps.
+private struct Wrap: Layout {
+    let spacing: CGFloat
+    let lineSpacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let frames = frames(of: subviews, in: width)
+        return CGSize(width: width.isFinite ? width : frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, frames(of: subviews, in: bounds.width)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    /// They are single lines of one font, so all lines are the same height.
+    private func frames(of subviews: Subviews, in width: CGFloat) -> [CGRect] {
+        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil)) }
+        let height = sizes.map(\.height).max() ?? 0
+        var ends: [CGFloat] = []    // where each line has got to
+        return sizes.map { size in
+            let line = ends.firstIndex { $0 + spacing + size.width <= width } ?? ends.count
+            if line == ends.count { ends.append(-spacing) }
+            let x = ends[line] + spacing
+            ends[line] = x + size.width
+            return CGRect(x: x, y: CGFloat(line) * (height + lineSpacing), width: size.width, height: height)
+        }
     }
 }
 
@@ -109,10 +129,10 @@ struct EventLine: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(event.title).font(DR.type(.subheadline, .medium))
                         .foregroundStyle(isPast ? DR.inkSecondary : DR.ink)
-                    if !detail.isEmpty {
+                    if let detail = event.detailText {
                         Blend(amount: detailAmount) {
                             Color.clear.frame(height: 0)
-                            Text(detail).font(DR.type(.caption)).foregroundStyle(DR.inkSecondary)
+                            Text(detail).font(DR.type(.caption)).foregroundStyle(DR.inkSecondary).lineLimit(1)
                                 .opacity(detailAmount * 2 - 1)
                         }
                     }
@@ -157,10 +177,6 @@ struct EventLine: View {
                 }
             }
             .padding(.leading, BadgeShape.step(level))
-    }
-
-    private var detail: String {
-        [event.endText, event.location].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

@@ -22,8 +22,27 @@ final class DayTrackTests: XCTestCase {
     }
 
     func test_tallDay_scrollsAtTheSpeedOfTheFinger() {
-        XCTAssertEqual(track.offset(for: 3) - track.offset(for: 2), 2100)
+        XCTAssertEqual(track.offset(for: 2.5) - track.offset(for: 2), 1050, accuracy: 0.001)
         XCTAssertEqual(track.offset(for: 4) - track.offset(for: 3), DayTrack.step)
+    }
+
+    func test_leavingATallDay_takesNoMoreTravelThanAnyOther() {
+        let end = track.offset(for: track.rest(near: 2.7))
+        XCTAssertEqual(track.offset(for: 3) - end, DayTrack.step, accuracy: 0.001)
+        XCTAssertEqual(track.rest(near: track.position(at: end + DayTrack.step * 0.6)), 3)
+        // One point too tall costs one point.
+        track.measured(5, height: 701)
+        XCTAssertEqual(track.offset(for: 6) - track.offset(for: 5), DayTrack.step + 1, accuracy: 0.001)
+    }
+
+    func test_oneSwipe_doesNotSkipTheUnreadEndOfATallDay() {
+        let end = track.rest(near: 2.7)
+        XCTAssertEqual(track.rest(near: 5, from: 2), end)
+        XCTAssertEqual(track.rest(near: 5, from: end), 5)
+        XCTAssertEqual(track.rest(near: 5, from: end - 0.05), 5, "hardly anything left to read")
+        XCTAssertEqual(track.rest(near: 2.3, from: 2), 2.3)
+        XCTAssertEqual(track.rest(near: 0, from: 2.3), 0)
+        XCTAssertEqual(track.rest(near: 5, from: 1), 5)
     }
 
     func test_rest_isOnAWholeDay_orInsideATallOneUntilItsEndShows() {

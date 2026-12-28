@@ -68,6 +68,12 @@ struct DayEvent: Identifiable, Equatable {
         guard !coversDay, !startsEarlier, end > start, end.timeIntervalSince(start) < 86_400 else { return nil }
         return String(localized: "until \(end.formatted(.clockTime))")
     }
+
+    /// The small line under a title: when it ends and where it is.
+    var detailText: String? {
+        let parts = [endText, location].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 }
 
 extension FormatStyle where Self == Date.FormatStyle {

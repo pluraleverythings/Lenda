@@ -56,6 +56,8 @@ final class DayScrollController: UIViewController, UIScrollViewDelegate {
     /// Where an animated move is going. Kept as a position, because the distance to it
     /// changes if a tall day is measured on the way.
     private var goal: Double?
+    /// Where the finger went down, until the scroll it started has come to rest.
+    private var dragStart: Double?
 
     init(reel: Reel, content: UIViewController) {
         self.reel = reel
@@ -80,6 +82,7 @@ final class DayScrollController: UIViewController, UIScrollViewDelegate {
         reel.scroll = { [weak self] target, animated in
             guard let self else { return }
             goal = animated ? target : nil
+            dragStart = nil
             scrollView.setContentOffset(CGPoint(x: 0, y: reel.track.offset(for: target)), animated: animated)
         }
         reel.trackChanged = { [weak self] in self?.fitTrack() }
@@ -125,12 +128,15 @@ final class DayScrollController: UIViewController, UIScrollViewDelegate {
         reel.position = reel.track.position(at: scrollView.contentOffset.y)
     }
 
-    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { goal = nil }
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        goal = nil
+        dragStart = reel.position
+    }
 
     func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
                                    targetContentOffset: UnsafeMutablePointer<CGPoint>) {
         let target = reel.track.position(at: targetContentOffset.pointee.y)
-        targetContentOffset.pointee.y = reel.track.offset(for: reel.track.rest(near: target))
+        targetContentOffset.pointee.y = reel.track.offset(for: reel.track.rest(near: target, from: dragStart))
     }
 
     /// A touch can stop the scroll anywhere, and a tall day is only measured on the way.
@@ -149,7 +155,7 @@ final class DayScrollController: UIViewController, UIScrollViewDelegate {
     }
 
     private func settle() {
-        let rest = reel.track.rest(near: reel.position)
+        let rest = reel.track.rest(near: reel.position, from: dragStart)
         if abs(reel.track.offset(for: rest) - scrollView.contentOffset.y) > 0.5 { reel.move(to: rest, animated: true) }
     }
 

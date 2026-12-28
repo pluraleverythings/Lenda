@@ -95,7 +95,9 @@ final class SampleCalendarSource: CalendarSource {
                      ("13:00", "13:30", "1:1 with Priya"), ("14:00", "15:00", "Budget planning"),
                      ("15:30", "16:15", "Customer interview"), ("17:00", "17:30", "Wrap-up")]
         var result = [allDay(week, 0, days: 3, "Offsite", Self.work)]
-        result += ["Ana OOO", "Ben - annual leave", "Chloe OOO 21 Dec - 3 Jan", "Dev PTO", "Ella OOTO", "Femi - vacation"]
+        result += ["Ana OOO", "Ben - annual leave", "Chloe OOO 21 Dec - 3 Jan", "Dev PTO", "Ella OOTO", "Femi - vacation",
+                   "Gus OOTO - Dec 16 - Jan 06", "Hana OOO - Time Off", "Ivo Marchetti | PTO | 12/19 - 1/3", "Jo OOO",
+                   "Kai OOTO | 12/21 - 12/31", "Lea - OOO", "Max OOTO (cal safe)", "Noor OOO [Dec 14 - Jan 3]"]
             .map { allDay(week, 1, days: 3, $0, Self.work) }
         for day in 0..<5 {
             result += slots.map { timed(week, day, $0.0, $0.1, $0.2, Self.work) }

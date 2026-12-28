@@ -19,7 +19,8 @@ struct DayReel: View {
                 ForEach(first...max(first, last), id: \.self) { index in
                     if let day = store.day(at: index) {
                         DayView(day: day, today: store.today, clock: store.now, calendar: store.calendar,
-                                prominence: prominence(of: index), lead: focus(of: index))
+                                prominence: prominence(of: index), lead: focus(of: index),
+                                room: reel.track.viewport)
                             .equatable()
                             .background {
                                 if index == first {
@@ -81,13 +82,15 @@ private struct DayView: View, Equatable {
     let prominence: Double
     /// 1 on top, 0 in second place.
     let lead: Double
+    /// Height of the screen it should fit on.
+    let room: CGFloat
 
     @State private var showingSummary = false
 
     /// Lets the plain days sit out the frames of a scroll. `clock` never changes.
     nonisolated static func == (a: DayView, b: DayView) -> Bool {
         a.day == b.day && a.today == b.today && a.calendar == b.calendar
-            && a.prominence == b.prominence && a.lead == b.lead
+            && a.prominence == b.prominence && a.lead == b.lead && a.room == b.room
     }
 
     var body: some View {
@@ -100,7 +103,7 @@ private struct DayView: View, Equatable {
             }
             if prominence > 0 {
                 FeaturedDay(day: day, today: today, clock: clock, calendar: calendar,
-                            prominence: prominence, lead: lead) { showingSummary = true }
+                            prominence: prominence, lead: lead, room: room) { showingSummary = true }
                     .opacity(prominence * 2)
                     .accessibilityHidden(prominence <= 0.5)
             }
@@ -147,7 +150,7 @@ private struct PlainDay: View {
             VStack(alignment: .leading, spacing: 4) {
                 if typeSize.isAccessibilitySize { date }
                 if !day.allDayEvents.isEmpty {
-                    WholeDayStrip(events: day.allDayEvents, size: .plain, isPast: day.date < today)
+                    WholeDayBadges(events: day.allDayEvents, size: .plain, isPast: day.date < today)
                 }
                 ForEach(day.timedEvents) { event in
                     EventButton(event: event, gap: 4) {
@@ -207,8 +210,15 @@ private struct FeaturedDay: View {
     let calendar: Calendar
     let prominence: Double
     let lead: Double
+    let room: CGFloat
     let showSummary: () -> Void
 
+    /// Whether the day fits on the screen with a second line under each title.
+    @State private var fitsDetails = false
+    /// A little more than such a line takes, so that showing them can't undo the decision.
+    @ScaledMetric(relativeTo: .caption) private var detailHeight: CGFloat = 16
+
+    private var detailAmount: Double { fitsDetails ? lead : 0 }
     private var isToday: Bool { day.date == today }
 
     var body: some View {
@@ -222,8 +232,7 @@ private struct FeaturedDay: View {
                     .buttonStyle(.plain)
                     .dayLabel(day, today: today, status: isToday ? upNext(now).map { "\($0.when), \($0.event.title)" } : nil)
                 if !day.allDayEvents.isEmpty {
-                    WholeDayStrip(events: day.allDayEvents, size: .featured, isPast: day.date < today,
-                                  leading: Columns.leading)
+                    WholeDayBadges(events: day.allDayEvents, size: .featured, isPast: day.date < today)
                 }
                 HStack(alignment: .top, spacing: Columns.gap) {
                     DayDial(day: day, strip: strip, calendar: calendar, now: isToday ? now : nil, size: prominence)
@@ -261,6 +270,13 @@ private struct FeaturedDay: View {
         .padding(.leading, Columns.leading)
         .padding(.trailing, DR.horizontalPadding)
         .fixedSize(horizontal: false, vertical: true)
+        .background {
+            GeometryReader { proxy in
+                let details = CGFloat(day.timedEvents.count { $0.detailText != nil }) * detailHeight
+                let fits = proxy.size.height + details * CGFloat(1 - detailAmount) <= room
+                Color.clear.onChange(of: fits, initial: true) { fitsDetails = $1 }
+            }
+        }
     }
 
     /// Date, which day that is, and what it is waiting for.
@@ -296,7 +312,7 @@ private struct FeaturedDay: View {
         let next = isToday ? day.timedEvents.first { $0.start > now }?.id : nil
         ForEach(rows) { row in
             if row.id == next { NowMarker(now: now, row: row) }
-            EventLine(row: row, now: now, detailAmount: lead)
+            EventLine(row: row, now: now, detailAmount: detailAmount)
         }
         if isToday && next == nil { NowMarker(now: now) }
         if day.events.isEmpty {
