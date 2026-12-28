@@ -13,8 +13,7 @@ struct DayReel: View {
         let first = Int(reel.position.rounded(.down))
         let progress = reel.position - Double(first)
         GeometryReader { proxy in
-            // Enough to fill the screen when no day has anything on.
-            let last = min(first + Int(proxy.size.height / 32) + 2, reel.track.range.upperBound)
+            let last = last(from: first, progress: progress, filling: proxy.size.height)
             ReelLayout(progress: progress) {
                 ForEach(first...max(first, last), id: \.self) { index in
                     if let day = store.day(at: index) {
@@ -39,6 +38,20 @@ struct DayReel: View {
             .id("\(locale.uses24HourClock) \(String(describing: legibilityWeight))")
         }
         .clipped()
+    }
+
+    /// Enough days to fill the screen. Each is counted for the least it can take, because
+    /// measuring those that don't fit is what makes turning the pages slow.
+    private func last(from first: Int, progress: Double, filling height: CGFloat) -> Int {
+        var filled = 230 * CGFloat(1 - progress)
+        var index = first
+        while filled < height, index < reel.track.range.upperBound {
+            index += 1
+            let day = store.day(at: index)
+            let lines = (day?.timedEvents.count ?? 0) + (day?.allDayEvents.isEmpty == false ? 1 : 0)
+            filled += 16 + 16 * CGFloat(max(1, lines))
+        }
+        return index
     }
 
     /// 1 on top, 0 from second place on.
@@ -154,6 +167,7 @@ private struct PlainDay: View {
                 if typeSize.isAccessibilitySize { date }
                 if !day.allDayEvents.isEmpty {
                     WholeDayBadges(events: day.allDayEvents, size: .plain) { _ in day.date < today }
+                        .padding(.bottom, 2)
                 }
                 ForEach(day.timedEvents) { event in
                     EventButton(event: event, gap: 4) {

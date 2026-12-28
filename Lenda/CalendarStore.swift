@@ -40,6 +40,8 @@ final class CalendarStore: ObservableObject {
     private let settings: UserDefaults
     /// Year, month and day, so that week 0 stays the same week in another time zone.
     private let launchDay: DateComponents
+    /// What was read, by block of weeks, hidden calendars included.
+    private var blocks: [Int: [SourceEvent]] = [:]
     private var weeks: [Int: [DayBucket]] = [:]
 
     init(source: CalendarSource = EventKitCalendarSource(),
@@ -86,6 +88,7 @@ final class CalendarStore: ObservableObject {
     }
 
     private func invalidate() {
+        blocks.removeAll()
         weeks.removeAll()
         objectWillChange.send()
     }
@@ -97,12 +100,12 @@ final class CalendarStore: ObservableObject {
     func toggle(_ calendar: EventCalendar) {
         if hiddenCalendars.remove(calendar.id) == nil { hiddenCalendars.insert(calendar.id) }
         quickCalendar = calendar.id
-        invalidate()
+        weeks.removeAll()
     }
 
     func showAllCalendars() {
         hiddenCalendars = []
-        invalidate()
+        weeks.removeAll()
     }
 
     // MARK: - Adding
@@ -195,9 +198,10 @@ final class CalendarStore: ObservableObject {
         let size = 8
         let first = Int((Double(index) / Double(size)).rounded(.down)) * size
         // A second early, or a zero-length event right at the start could be left out.
-        let events = source.events(from: weekStart(at: first) - 1, to: weekStart(at: first + size)).withoutMirrored
-            // After that, or hiding a calendar would bring out the "Busy" copies of it.
-            .filter { !hiddenCalendars.contains($0.calendarID ?? "") }
+        let all = blocks[first] ?? source.events(from: weekStart(at: first) - 1, to: weekStart(at: first + size)).withoutMirrored
+        blocks[first] = all
+        // After leaving out copies, or hiding a calendar would bring out the "Busy" ones of it.
+        let events = all.filter { !hiddenCalendars.contains($0.calendarID ?? "") }
         for week in first..<first + size {
             let start = weekStart(at: week)
             let bounds = (0...7).map { startOfDay(calendar.date(byAdding: .day, value: $0, to: start) ?? start) }

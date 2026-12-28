@@ -14,7 +14,8 @@ final class FakeCalendarSource: CalendarSource {
 
     var onChange: (() -> Void)?
     private(set) var refreshCount = 0
-    private(set) var queryCount = 0
+    /// How often events were asked for.
+    var queryCount = 0
 
     func requestAccess() async throws -> Bool {
         switch accessOutcome {
