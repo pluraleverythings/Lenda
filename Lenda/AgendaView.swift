@@ -17,6 +17,7 @@ struct AgendaView: View {
     /// Counts the times the week's list was sent back to now.
     @State private var homing = 0
     @State private var pickingDate = false
+    @State private var showsSettings = false
     @State private var pickedDate = Date()
     @State private var draft: EventDraft?
     @State private var undoProblem: String?
@@ -88,6 +89,7 @@ struct AgendaView: View {
         .sheet(item: Binding { store.opened } set: { if $0 == nil { store.closeOpened() } }) { event in
             EventSheet(store: store, event: event)
         }
+        .sheet(isPresented: $showsSettings) { SettingsSheet() }
         // The index, not the date: a new time zone gives the same day another midnight.
         .onChange(of: todayIndex) { old, new in
             // Someone looking at today, or this week, when it rolls over still wants that.
@@ -277,6 +279,14 @@ struct AgendaView: View {
             Spacer(minLength: 0)
 
             viewSwitch.fixedSize()
+
+            Button { showsSettings = true } label: {
+                Image(systemName: "gearshape").font(DR.type(.headline)).foregroundStyle(DR.inkSecondary)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Settings")
+            .padding(.leading, -8).padding(.trailing, -12)    // the icon in line with the edge of the page
         }
         .buttonStyle(.plain)
         .lineLimit(1)

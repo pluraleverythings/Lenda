@@ -49,12 +49,13 @@ beside them, with the year in the corner.
 - **Tap an event** for its details, and tap those for all of it: notes, people, editing,
   deleting, and answering an invitation, on the system's own screen. Tap **a day number** for
   the day's events and an on-device summary (iOS 26 with Apple Intelligence).
+- **Settings**, behind the gear, has five colour schemes: Paper, Rose, Sky, Sage and Mono.
 
 ## Look & feel
 
-After Dieter Rams' work for Braun. The page is the casing: warm off-white, or charcoal in
-dark mode. Times sit on it like calculator keys, the year is a knob, and each day a radio dial.
-Lettering is Helvetica Neue. Orange marks where you are in time and the one thing to press.
+After Dieter Rams' work for Braun. The page is the casing: on Paper, the standard scheme,
+warm off-white, or charcoal in dark mode. Times sit on it like calculator keys, the year is a knob, and each day a radio dial.
+Lettering is Helvetica Neue. The accent, orange on Paper, marks where you are in time and the one thing to press.
 
 Events and titles follow the system text size all the way up. The header, large dates and
 times stop growing earlier so the titles keep their room, and lettering on the dials is
@@ -97,6 +98,8 @@ Lenda/
   ClockTime.swift              A time split into hour, minutes and AM/PM
   EventRow.swift               Which events join or overlap, and how badges stack
   Theme.swift                  Design tokens (DR namespace)
+  Palette.swift                The colour schemes those take their colours from
+  SettingsSheet.swift          Settings
 ```
 
 `CalendarSource` keeps EventKit out of the rest of the app and lets the tests drive

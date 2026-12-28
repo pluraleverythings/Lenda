@@ -1,34 +1,35 @@
 import SwiftUI
 
 /// Design tokens after Dieter Rams' work for Braun: a warm neutral casing, lighter keys on
-/// it, plain grotesque lettering, and colour only where it says something.
+/// it, plain grotesque lettering, and colour only where it says something. The colours
+/// themselves come from the `Palette` that was chosen.
 enum DR {
-    /// The casing: off-white, or charcoal in dark mode.
-    static let surface = shade(light: 0xE9E7DF, dark: 0x1B1A18)
+    /// The casing: tinted white, or near black in dark mode.
+    static let surface = shade(\.surface)
     /// What sits on the casing: badges, the dial, popovers.
-    static let key = shade(light: 0xFBFAF6, dark: 0x35332F)
+    static let key = shade(\.key)
 
     /// A dial set into the casing, shaded along its top edge.
     static var windowFill: some ShapeStyle { key.shadow(.inner(color: .black.opacity(0.25), radius: 1.5, y: 1)) }
 
-    static let ink = shade(light: 0x22211E, dark: 0xF1EFE8)
-    static let inkSecondary = shade(light: 0x66635A, dark: 0xA5A196, highLight: 0x3D3B35, highDark: 0xD6D2C6)
+    static let ink = shade(\.ink)
+    static let inkSecondary = shade(\.inkSecondary)
 
-    static let rule = shade(light: 0xCBC8BC, dark: 0x3B3934, highLight: 0x7D7A6F, highDark: 0x8A867B)
+    static let rule = shade(\.rule)
     static let hairline: CGFloat = 0.5
     /// A lamp that is off, and lines between keys. Shows on `key`, which `rule` does not in the dark.
     static let unlit = inkSecondary.opacity(0.45)
 
-    static let error = shade(light: 0xA8201A, dark: 0xFF9B90)
+    static let error = color { _ in Shade(0xA8201A, 0xFF9B90) }
 
-    /// The single functional accent, a Braun-ish warm orange: where you are in time, and
+    /// The single functional accent, on paper a Braun-ish warm orange: where you are in time, and
     /// the one thing to press.
     /// For shapes; the two below are for lettering, which needs 4.5:1.
-    static let accent = Color.accentColor
-    static let accentInk = shade(light: 0xB83C15, dark: 0xFF7A45)
+    static let accent = shade(\.accent)
+    static let accentInk = shade(\.accentInk)
     /// Fill of a key with a number on it, and that number.
-    static let accentKey = shade(light: 0xC8431A, dark: 0xFF7A45)
-    static let onAccentKey = shade(light: 0xFFFFFF, dark: 0x1B1A18)
+    static let accentKey = shade(\.accentKey)
+    static let onAccentKey = color { Shade(0xFFFFFF, $0.surface.dark) }
 
     /// The header stops growing here, or it would no longer fit on one line.
     static let largestLabel = DynamicTypeSize.accessibility2
@@ -55,18 +56,9 @@ enum DR {
             .weight(UIAccessibility.isBoldTextEnabled ? bolder : weight)
     }
 
-    /// The `high` values apply when Increase Contrast is on.
-    private static func shade(light: UInt32, dark: UInt32,
-                              highLight: UInt32? = nil, highDark: UInt32? = nil) -> Color {
-        func color(_ hex: UInt32) -> UIColor {
-            UIColor(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
-                    blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-        }
-        return Color(UIColor { traits in
-            let isHigh = traits.accessibilityContrast == .high
-            return traits.userInterfaceStyle == .dark
-                ? color(isHigh ? highDark ?? dark : dark)
-                : color(isHigh ? highLight ?? light : light)
-        })
+    private static func shade(_ part: KeyPath<Palette.Shades, Shade>) -> Color { color { $0[keyPath: part] } }
+
+    private static func color(_ shade: @escaping (Palette.Shades) -> Shade) -> Color {
+        Color(UIColor { shade($0[PaletteTrait.self].shades).color(in: $0) })
     }
 }
