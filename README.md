@@ -11,8 +11,9 @@ beside them, with the year in the corner.
 
 - **The year** is on a knob in the corner under your thumb, with a tick per day, and the hours each calendar takes
   stacked on it in its colour. The hand marks the day in focus, with its month on one side
-  and the next on the other. Drag it to travel, tap it
-  to jump; it runs ten years either way. Rest a finger on it and it
+  and the next on the other. Drag it to travel, throw it to let it
+  run on and drop into a day, tap it to jump. Days, weeks, months and years each have their own
+  click; it runs ten years either way. Rest a finger on it and it
   grows until its days are large enough to read; slide to pick one, with a click for each.
   Its cap has the + key and
   today's date, which takes you back to today.
@@ -76,6 +77,8 @@ Lenda/
   Hand.swift                   The hand, on the dials and the knob
   AgendaView.swift             Header and date picker, over the days or the week
   DayScroller.swift            Native scrolling, turned into a position in days
+  Coast.swift                  How a thrown knob slows down
+  Clicks.swift                 What the knob passes, felt
   DayTrack.swift               The arithmetic of that: distances, resting places, steps
   DayReel.swift                Lays out the days from that position, plain or large
   WeekReel.swift               The weeks as pages: dials above, text below

@@ -179,11 +179,13 @@ final class ReelTests: XCTestCase {
     func test_theKnobRunsAhead_andThePageFollowsOnce() async throws {
         let reel = Reel(position: 0, range: -100...100)
         var pages: [Double] = []
-        let watch = reel.$position.dropFirst().sink { pages.append($0) }
         for day in 1...20 { reel.turn(to: Double(day)) }
         XCTAssertEqual(reel.dialDay, 20)
         XCTAssertEqual(reel.position, 0)
-        try await Task.sleep(for: .milliseconds(400))
+        for _ in 0..<40 {
+            try await Task.sleep(for: .milliseconds(10))
+            if reel.position != pages.last ?? 0 { pages.append(reel.position) }
+        }
         XCTAssertEqual(pages, [20])
         reel.turn(to: 23.4)
         reel.endTurn()
@@ -192,6 +194,43 @@ final class ReelTests: XCTestCase {
         reel.turn(to: 23.2)
         reel.endTurn()
         XCTAssertEqual(reel.position, 23)
-        withExtendedLifetime(watch) {}
+    }
+
+    func test_aThrownWheel_runsAlone_andThePageTurnsAtTheEnd() async throws {
+        let reel = Reel(position: 0, range: -100...100)
+        reel.run(Coast(from: 0, speed: 60, in: reel.track.days))
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertGreaterThan(reel.dial, 3)
+        XCTAssertEqual(reel.position, 0)
+        try await Task.sleep(for: .milliseconds(1500))
+        XCTAssertEqual(reel.position, 19)
+        XCTAssertEqual(reel.dial, 19)
+        XCTAssertFalse(reel.isHeld)
+    }
+
+    func test_goingSomewhereElse_endsTheRun() async throws {
+        let reel = Reel(position: 0, range: -100...100)
+        reel.run(Coast(from: 0, speed: 200, in: reel.track.days))
+        try await Task.sleep(for: .milliseconds(100))
+        reel.move(to: -5)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(reel.dial, -5)
+        XCTAssertFalse(reel.isHeld)
+        reel.jump(to: 90, taking: 0.2)
+        XCTAssertEqual(reel.position, 90, "the page is there at once")
+        XCTAssertLessThan(reel.dial, 50)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(reel.dial, 90)
+        reel.jump(to: 0, taking: 1)
+        try await Task.sleep(for: .milliseconds(100))
+        reel.finishRun()
+        XCTAssertEqual(reel.position, 0, "the page stays where it was sent")
+        XCTAssertEqual(reel.dial, 0)
+        XCTAssertFalse(reel.isHeld)
+        reel.run(Coast(from: 0, speed: 200, in: reel.track.days))
+        try await Task.sleep(for: .milliseconds(100))
+        let day = reel.dialDay
+        reel.finishRun()
+        XCTAssertEqual(reel.position, Double(day), "the page goes to where the wheel is")
     }
 }

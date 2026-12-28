@@ -2,11 +2,12 @@ import SwiftUI
 
 /// The year on a knob, of which a quarter shows in the corner under the thumb: one tick per
 /// day round the rim, with the hours of each calendar stacked on it in colour, and a hand
-/// that stays while the days pass under it. Drag to turn, tap to jump. Under a finger that rests on it the
+/// that stays while the days pass under it. Drag to turn, throw to let it run,
+/// tap to jump. Under a finger that rests on it the
 /// knob grows until its days are large enough to read, and the finger picks one of them.
 struct YearKnob: View {
     @ObservedObject var store: CalendarStore
-    @ObservedObject var reel: Reel
+    let reel: Reel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Finger travel per day when enlarged. Half of what a day takes, so the knob turns
@@ -18,7 +19,10 @@ struct YearKnob: View {
     /// Where along the rim the finger took hold, and the position there.
     @State private var grip: (at: CGFloat, position: Double)?
     @State private var isTurning = false
+    /// The finger stopped the wheel, so lifting it again is no tap.
+    @State private var hasCaught = false
     @State private var zoom = KnobZoom()
+    @State private var clicks = Clicks()
 
     var body: some View {
         // It grows out over the page, but takes touches only where it is at rest.
@@ -32,6 +36,9 @@ struct YearKnob: View {
                 if !Task.isCancelled { enlarge() }
             }
             .onChange(of: isTouched) { _, isTouched in if !isTouched { release() } }
+            .onChange(of: reel.dialDay) { old, new in
+                if let notch = Notch.passed(from: old, to: new, of: notch) { clicks.play(notch, isChoice: reel.isZoomed) }
+            }
             .accessibilityElement()
             .accessibilityLabel("Year dial")
             .accessibilityHint("Swipe up or down to move a week")
@@ -47,7 +54,11 @@ struct YearKnob: View {
             .onChanged { drag in
                 guard Knob.isOnRim(drag.startLocation) else { return }    // a key on the cap that is off
                 let at = Knob.along(drag.location)
-                guard let grip else { return grip = (at, reel.dial) }
+                guard let grip else {
+                    hasCaught = reel.stopWheel()
+                    clicks.prepare()
+                    return grip = (at, reel.dial)
+                }
                 if reel.isZoomed {
                     point(at: at)
                 } else if isTurning {
@@ -59,7 +70,14 @@ struct YearKnob: View {
                 }
             }
             .onEnded { drag in
-                if grip != nil, !isTurning, !reel.isZoomed { reel.turn(to: position(under: Knob.along(drag.location)).rounded()) }
+                if isTurning {
+                    let speed = -Double(Knob.speed(drag.velocity, at: drag.location) / KnobZoom.spacing)
+                    release(as: Coast(from: reel.dial, speed: speed, in: reel.track.days))
+                } else if grip != nil, !hasCaught, !reel.isZoomed {
+                    let day = reel.track.clamp(position(under: Knob.along(drag.location)).rounded())
+                    release()
+                    if reduceMotion { reel.move(to: day) } else { reel.jump(to: day, taking: 0.35) }
+                }
                 release()    // a quick tap can be over before `isTouched` is seen to change
             }
     }
@@ -88,13 +106,30 @@ struct YearKnob: View {
         zoom.offset = target - day
     }
 
-    private func release() {
+    /// Knows about weeks because day 0 is the first of one.
+    private func notch(_ day: Int) -> Notch {
+        if day == store.dayIndex(for: store.today) { return .today }
+        let date = store.calendar.dateComponents([.month, .day], from: store.date(at: day))
+        return date.day == 1 ? (date.month == 1 ? .year : .month) : day.isMultiple(of: 7) ? .week : .day
+    }
+
+    private func release(as coast: Coast? = nil) {
         guard grip != nil else { return }
         grip = nil
         isTurning = false
-        reel.isHeld = false
+        hasCaught = false
         reel.isZoomed = false
-        reel.endTurn()
+        if let coast, reduceMotion {
+            reel.turn(to: coast.target)
+            reel.endTurn()
+        } else if let coast {
+            // Read ahead, so that it doesn't have to wait for the calendar on its way.
+            for day in stride(from: reel.dial, through: coast.target, by: coast.target < reel.dial ? -7 : 7) { _ = store.day(at: Int(day)) }
+            _ = store.day(at: Int(coast.target))
+            reel.run(coast)
+        } else {
+            reel.endTurn()
+        }
         // Brings the day that was picked up to where the needle lives.
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { zoom = KnobZoom() }
     }
@@ -120,6 +155,12 @@ enum Knob {
 
     static func along(_ point: CGPoint) -> CGFloat {
         min(quarter, max(0, atan2(box - point.y, box - point.x) * gauge))
+    }
+
+    /// How fast along the rim, for a finger at a point.
+    static func speed(_ velocity: CGSize, at point: CGPoint) -> CGFloat {
+        let (x, y) = (box - point.x, box - point.y), radius = max(inner, hypot(x, y))
+        return (velocity.width * y - velocity.height * x) / hypot(x, y) * gauge / radius
     }
 
     static func isOnRim(_ point: CGPoint) -> Bool { hypot(box - point.x, box - point.y) >= inner }
@@ -236,7 +277,7 @@ struct KnobZoom: Equatable, Animatable {
 /// The drawing of the knob, all but its cap.
 private struct KnobScale: View, Animatable {
     @ObservedObject var store: CalendarStore
-    @ObservedObject var reel: Reel
+    let reel: Reel
     var zoom: KnobZoom
 
     var animatableData: KnobZoom.AnimatableData {

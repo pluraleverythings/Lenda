@@ -78,8 +78,10 @@ struct DayTrack: Equatable {
         return clamp(Double(day + direction))
     }
 
+    var days: ClosedRange<Double> { Double(range.lowerBound)...Double(range.upperBound) }
+
     func clamp(_ position: Double) -> Double {
-        min(Double(range.upperBound), max(Double(range.lowerBound), position))
+        min(days.upperBound, max(days.lowerBound, position))
     }
 
     /// The position at which the bottom of a tall day reaches the bottom of the screen.

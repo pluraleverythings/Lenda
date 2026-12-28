@@ -4,7 +4,7 @@ import SwiftUI
 /// passes smoothly from one to the other as it moves up. Around today, tomorrow is large too.
 struct DayReel: View {
     @ObservedObject var store: CalendarStore
-    @ObservedObject var reel: Reel
+    let reel: Reel
 
     @Environment(\.locale) private var locale
     @Environment(\.legibilityWeight) private var legibilityWeight

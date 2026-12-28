@@ -4,7 +4,7 @@ import SwiftUI
 /// The year is on a knob in the corner, with the keys beside it.
 struct AgendaView: View {
     @ObservedObject var store: CalendarStore
-    @StateObject private var reel: Reel
+    @State private var reel: Reel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
@@ -26,13 +26,13 @@ struct AgendaView: View {
 
     init(store: CalendarStore) {
         self.store = store
-        _reel = StateObject(wrappedValue: Reel(position: Double(store.dayIndex(for: store.today)),
-                                               range: store.dayIndices))
+        _reel = State(initialValue: Reel(position: Double(store.dayIndex(for: store.today)), range: store.dayIndices))
     }
 
     private var todayIndex: Int { store.dayIndex(for: store.today) }
     private var topWeek: Int { store.weekIndex(for: store.date(at: reel.topDay)) }
     private var isOnToday: Bool {
+        guard !reel.isRunning else { return false }    // the page has yet to follow
         guard showsWeek else { return abs(reel.position - Double(todayIndex)) < 0.1 }
         return topWeek == store.weekIndex(for: store.today) && (weekendIsOut || !store.calendar.isDateInWeekend(store.today))
     }
@@ -98,10 +98,6 @@ struct AgendaView: View {
             if reel.topDay == old || leavesWeek { reel.move(to: Double(new)) }
             homing += 1
         }
-        // A firm click per day on the enlarged knob, where each one is a choice.
-        .sensoryFeedback(trigger: reel.dialDay) { _, _ in
-            reel.isZoomed ? .impact(flexibility: .rigid, intensity: 0.8) : .selection
-        }
         .sensoryFeedback(.impact(weight: .medium), trigger: reel.isZoomed) { _, isZoomed in isZoomed }
     }
 
@@ -136,7 +132,6 @@ struct AgendaView: View {
                 CalendarKey(store: store)
                     .menuStyle(.button)    // or the style below doesn't reach it
                     .buttonStyle(KeyStyle())
-                    .sensoryFeedback(.selection, trigger: store.hiddenCalendars)
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
         }
@@ -240,21 +235,9 @@ struct AgendaView: View {
                 pickedDate = store.date(at: reel.topDay)
                 pickingDate = true
             } label: {
-                HStack(spacing: 6) {
-                    ViewThatFits(in: .horizontal) {
-                        Text(title(short: false))
-                        Text(title(short: true))
-                        if showsWeek { Text(title(short: true, withYear: false)) }
-                    }
-                    .font(DR.type(.headline)).foregroundStyle(DR.ink)
-                    Image(systemName: "chevron.down")
-                        .font(DR.type(.caption2, .semibold))
-                        .foregroundStyle(DR.inkSecondary)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+                MonthTitle(titles: { [title(short: false), title(short: true)] + (showsWeek ? [title(short: true, withYear: false)] : []) },
+                           spoken: { showsWeek ? weekSpan : title(short: false) })
             }
-            .accessibilityLabel(showsWeek ? weekSpan : title(short: false))
             .accessibilityHint("Choose a date to jump to")
             .popover(isPresented: $pickingDate) { datePicker }
 
@@ -331,6 +314,7 @@ struct AgendaView: View {
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
                 }
+                .buttonStyle(KeyStyle())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(isWeek ? "Week view" : "Day view")
                 .accessibilityValue(isWeek && isOn ? weekendText : "")
@@ -338,7 +322,6 @@ struct AgendaView: View {
                 .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
             }
         }
-        .sensoryFeedback(.selection, trigger: showsWeekend)
     }
 
     /// How much is on a weekend that is out of sight.
@@ -381,8 +364,33 @@ struct AgendaView: View {
         let target = store.dayIndex(for: date)
         // Rolling past hundreds of days is slow and shows nothing useful.
         // Only the weeks next to this one are there to slide past.
-        let isNear = !reduceMotion && (showsWeek ? abs(store.weekIndex(for: date) - topWeek) <= 1 : abs(target - reel.topDay) <= 14)
-        withAnimation(showsWeek && isNear ? .snappy : nil) { reel.move(to: Double(target), animated: isNear && !showsWeek) }
+        let isNear = !reduceMotion && (showsWeek ? abs(store.weekIndex(for: date) - topWeek) <= 1 : abs(target - reel.dialDay) <= 14)
+        if isNear || reduceMotion {
+            withAnimation(showsWeek && isNear ? .snappy : nil) { reel.move(to: Double(target), animated: isNear && !showsWeek) }
+        } else {
+            reel.jump(to: Double(target), taking: 0.6)
+        }
+    }
+}
+
+/// Reads the month where only it has to be worked out again as the knob turns.
+private struct MonthTitle: View {
+    /// From long to short.
+    let titles: () -> [String]
+    let spoken: () -> String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ViewThatFits(in: .horizontal) { ForEach(Array(titles().enumerated()), id: \.offset) { Text($1) } }
+                .font(DR.type(.headline)).foregroundStyle(DR.ink)
+            Image(systemName: "chevron.down")
+                .font(DR.type(.caption2, .semibold))
+                .foregroundStyle(DR.inkSecondary)
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken())
     }
 }
 
@@ -402,6 +410,7 @@ private struct AddKey: View {
         }
             .foregroundStyle(DR.ink)
             .onCap(.top, isPressed: isTouched)
+            .pressed(isTouched)
             .gesture(DragGesture(minimumDistance: 0)
                 .updating($isTouched) { drag, isTouched, _ in
                     isTouched = isSpeaking || hypot(drag.translation.width, drag.translation.height) < 40
@@ -509,13 +518,21 @@ extension EnvironmentValues {
 /// put out the lamp just when it should be lit.
 private struct KeyStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.scaleEffect(configuration.isPressed ? 0.92 : 1)
+        configuration.label.scaleEffect(configuration.isPressed ? 0.94 : 1).pressed(configuration.isPressed)
     }
 }
 
 private struct CapStyle: ButtonStyle {
     let half: CapHalf
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.onCap(half, isPressed: configuration.isPressed)
+        configuration.label.onCap(half, isPressed: configuration.isPressed).pressed(configuration.isPressed)
+    }
+}
+
+private extension View {
+    /// Down at once, with a click, and back up like something on a spring.
+    func pressed(_ isPressed: Bool) -> some View {
+        animation(isPressed ? nil : .spring(duration: 0.18, bounce: 0.3), value: isPressed)
+            .sensoryFeedback(.impact(flexibility: .rigid, intensity: 0.6), trigger: isPressed) { $1 }
     }
 }

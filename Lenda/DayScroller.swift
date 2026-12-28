@@ -1,18 +1,22 @@
 import SwiftUI
 
 /// Where the agenda is, in days. Everything that moves on screen is worked out from it.
-@MainActor
-final class Reel: ObservableObject {
-    @Published fileprivate(set) var position: Double
-    fileprivate(set) var track: DayTrack
+/// Observable, and not an `ObservableObject`, so that while the knob runs only the knob is redrawn.
+@MainActor @Observable
+final class Reel {
+    fileprivate(set) var position: Double
+    @ObservationIgnored fileprivate(set) var track: DayTrack
     /// Set while something other than the scroll view is moving it.
-    var isHeld = false
+    @ObservationIgnored var isHeld = false
     /// Set while the year knob is enlarged to pick a day.
-    @Published var isZoomed = false
-    @Published private var dialled: Double?
-    private var following: Task<Void, Never>?
-    fileprivate var scroll: ((Double, Bool) -> Void)?
-    fileprivate var trackChanged: (() -> Void)?
+    var isZoomed = false
+    private var dialled: Double?
+    @ObservationIgnored private var following: Task<Void, Never>?
+    private var spin: Ticker?
+    /// The page is where the wheel is still running to.
+    @ObservationIgnored private var isPageAhead = false
+    @ObservationIgnored fileprivate var scroll: ((Double, Bool) -> Void)?
+    @ObservationIgnored fileprivate var trackChanged: (() -> Void)?
 
     init(position: Double, range: ClosedRange<Int>) {
         self.position = position
@@ -22,6 +26,7 @@ final class Reel: ObservableObject {
     var topDay: Int { track.topDay(at: position) }
 
     func move(to target: Double, animated: Bool = false) {
+        if stopWheel() { (dialled, isHeld) = (nil, false) }
         let target = track.clamp(target)
         if let scroll { scroll(target, animated) } else { position = target }
     }
@@ -54,8 +59,54 @@ final class Reel: ObservableObject {
         move(to: dialDay == topDay ? track.rest(near: position) : Double(dialDay))
     }
 
+    /// Lets the wheel run by itself. The page turns when it has come to rest.
+    func run(_ coast: Coast) {
+        stopWheel()
+        isPageAhead = false
+        following?.cancel()
+        following = nil
+        isHeld = true
+        // Holds on to this until it stops, which is never long.
+        spin = Ticker { [self] time in
+            if let place = coast.position(after: time) {
+                dialled = place
+            } else {
+                dialled = coast.target
+                endTurn()
+            }
+        }
+    }
+
+    /// Opens a day at once, while the wheel runs in to it, from no further than two months.
+    func jump(to target: Double, taking seconds: Double) {
+        let target = track.clamp(target), start = min(target + 60, max(target - 60, dial))
+        move(to: target)
+        dialled = start
+        run(Coast(from: start, to: target, taking: seconds))
+        isPageAhead = true
+    }
+
+    /// Ends a run early, for something that is about the day on the page. That is the one a
+    /// thrown wheel has got to, or the one that was jumped to.
+    func finishRun() {
+        guard stopWheel() else { return }
+        if isPageAhead { (dialled, isHeld) = (nil, false) } else { endTurn() }
+    }
+
+    /// Whether it was running.
+    @discardableResult
+    func stopWheel() -> Bool {
+        guard let spin else { return false }
+        spin.stop()
+        self.spin = nil
+        return true
+    }
+    var isRunning: Bool { spin != nil }
+
     /// Lets go of the knob.
     func endTurn() {
+        stopWheel()
+        isHeld = false
         following?.cancel()
         following = nil
         follow()
@@ -68,6 +119,25 @@ final class Reel: ObservableObject {
         track.measured(day, height: height)
         if track != old { trackChanged?() }
     }
+}
+
+/// Calls with every frame of the screen until told to stop, and says how long it has been.
+@MainActor
+private final class Ticker: NSObject {
+    private let start = CACurrentMediaTime()
+    private let tick: (Double) -> Void
+    private lazy var link = CADisplayLink(target: self, selector: #selector(step))
+
+    init(tick: @escaping (Double) -> Void) {
+        self.tick = tick
+        super.init()
+        link.add(to: .main, forMode: .common)
+    }
+
+    /// Has to be called: until then the screen keeps it.
+    func stop() { link.invalidate() }
+
+    @objc private func step(_ link: CADisplayLink) { tick(link.targetTimestamp - start) }
 }
 
 /// Native scrolling over a `DayTrack`. The content stays put and draws itself from
@@ -183,6 +253,7 @@ final class DayScrollController: UIViewController, UIScrollViewDelegate {
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        reel.finishRun()
         goal = nil
         dragStart = reel.position
     }
