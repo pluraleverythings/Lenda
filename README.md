@@ -9,8 +9,8 @@ A paper agenda for iPhone.
 Lenda writes your calendar out like a paper agenda in three columns: the year, the day, and
 what's on.
 
-- **The year** is an upright dial with a tick per day, longer the fuller the day. The needle
-  marks the day in focus. Drag it to travel, tap it to jump; it runs ten years either way.
+- **The year** is an upright dial with a tick per day, and the hours each calendar takes
+  stacked on it in its colour. The needle marks the day in focus. Drag it to travel, tap it to jump; it runs ten years either way.
 - **The day in focus is drawn large.** Its dial shows the hours to scale, free time left grey,
   with a line from each event to its place in the list. Around today, tomorrow is large
   too. Today also has a needle at now, joined to the now line in the list, and says what's

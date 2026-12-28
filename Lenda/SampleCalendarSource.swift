@@ -102,7 +102,11 @@ final class SampleCalendarSource: CalendarSource {
         for day in 0..<5 {
             result += slots.map { timed(week, day, $0.0, $0.1, $0.2, Self.work) }
         }
-        result += [timed(week, 5, "10:00", "11:00", "Football", Self.family),
+        result += [timed(week, 2, "19:00", "20:00",
+                         "Quarterly planning follow-up with the platform, design and research teams (rescheduled from Monday)", Self.home,
+                         at: "https://video.example.com/j/98765432101?pwd=abcdefghijklmnopqrstuvwxyz0123456789, "
+                            + "Meeting Room Alexandria (12), 3rd floor, 100 Long Harbour Street, London"),
+                   timed(week, 5, "10:00", "11:00", "Football", Self.family),
                    timed(week, 5, "20:00", "22:30", "Cinema", Self.home),
                    timed(week, 6, "12:30", "15:00", "Lunch at Nonna's", Self.family)]
         // The same again as a subscription that only shows availability.

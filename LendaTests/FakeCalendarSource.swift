@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 @testable import Lenda
 
@@ -40,7 +41,9 @@ extension SourceEvent {
         end: Date,
         isAllDay: Bool = false,
         location: String? = nil,
-        isReadOnly: Bool = false
+        isReadOnly: Bool = false,
+        calendar: String? = nil,
+        color: CGColor? = nil
     ) -> SourceEvent {
         SourceEvent(
             id: id,
@@ -49,8 +52,8 @@ extension SourceEvent {
             end: end,
             isAllDay: isAllDay,
             location: location,
-            calendarName: nil,
-            cgColor: nil,
+            calendarName: calendar,
+            cgColor: color,
             isReadOnly: isReadOnly
         )
     }

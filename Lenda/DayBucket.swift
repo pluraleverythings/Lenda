@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// One calendar day and what is on it, in reading order: whole-day events, then by time.
 struct DayBucket: Identifiable, Equatable {
@@ -10,12 +10,13 @@ struct DayBucket: Identifiable, Equatable {
     var date: Date { interval.start }
     var events: [DayEvent] { allDayEvents + timedEvents }
 
-    /// How much of an eight-hour day is taken, 0 to 1.
-    var fullness: Double {
-        let taken = timedEvents.reduce(0) {
-            $0 + max(0, min($1.end, interval.end).timeIntervalSince(max($1.start, interval.start)))
-        }
-        return min(1, taken / (8 * 3600))
+    /// What each calendar takes of an eight-hour day, always in the same order. At most 1
+    /// together.
+    let shares: [Share]
+
+    struct Share: Equatable {
+        let color: Color
+        var amount: Double
     }
 
     init(interval: DateInterval, sources: [SourceEvent]) {
@@ -25,5 +26,19 @@ struct DayBucket: Identifiable, Equatable {
             .sorted { ($0.start, $0.end, $0.title) < ($1.start, $1.end, $1.title) }
         allDayEvents = events.filter(\.coversDay)
         timedEvents = events.filter { !$0.coversDay }
+
+        var shares: [Share] = []
+        for event in timedEvents.sorted(by: { ($0.calendarName ?? "") < ($1.calendarName ?? "") }) {
+            let hours = min(event.end, interval.end).timeIntervalSince(max(event.start, interval.start)) / 3600
+            let amount = max(0, hours) / 8
+            // Calendars of one colour can't be told apart, so they count as one.
+            if let index = shares.firstIndex(where: { $0.color == event.color }) {
+                shares[index].amount += amount
+            } else {
+                shares.append(Share(color: event.color, amount: amount))
+            }
+        }
+        let scale = max(1, shares.reduce(0) { $0 + $1.amount })
+        self.shares = shares.map { Share(color: $0.color, amount: $0.amount / scale) }
     }
 }

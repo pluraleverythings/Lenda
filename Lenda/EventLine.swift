@@ -211,18 +211,29 @@ struct EventButton<Label: View>: View {
     }
 
     private var detail: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Circle().fill(event.color).frame(width: 8, height: 8)
-                Text(event.title).font(DR.type(.subheadline, .semibold)).foregroundStyle(DR.ink)
+        // Scrolls when there is more than the space beside the event can show.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(event.title).font(DR.type(.headline, .semibold)).foregroundStyle(DR.ink)
+                Text(event.spanText).foregroundStyle(DR.ink)
+                if let location = event.location { Text(location) }
+                if let link = event.link, let site = DayEvent.site(link) {
+                    Link("Open \(site)", destination: link).foregroundStyle(DR.accentInk).multilineTextAlignment(.leading)
+                }
+                if let calendar = event.calendarName {
+                    HStack(spacing: 6) {
+                        Circle().fill(event.color).frame(width: 8, height: 8)
+                        Text(calendar)
+                    }
+                }
             }
-            Text(event.spanText).font(DR.type(.footnote)).foregroundStyle(DR.inkSecondary)
-            Text([event.location, event.calendarName].compactMap { $0 }.joined(separator: "\n"))
-                .font(DR.type(.footnote)).foregroundStyle(DR.inkSecondary)
+            .font(DR.type(.footnote)).foregroundStyle(DR.inkSecondary)
+            .multilineTextAlignment(.leading)
+            .padding(16)
+            // A set width, or the popover makes room for the text as if it never wrapped.
+            .frame(width: 300, alignment: .leading)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: 300, alignment: .leading)
-        .padding(12)
+        .scrollBounceBehavior(.basedOnSize)
         .presentationCompactAdaptation(.popover)
         .presentationBackground(DR.key)
     }

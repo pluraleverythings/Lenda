@@ -11,7 +11,10 @@ struct DayEvent: Identifiable, Equatable {
     let day: DateInterval
     let color: Color
     let isAllDay: Bool
+    /// With any link shortened to its site.
     let location: String?
+    /// The link in the location, such as a video call.
+    let link: URL?
     let calendarName: String?
 
     /// Returns nil if the event doesn't touch the day.
@@ -19,6 +22,7 @@ struct DayEvent: Identifiable, Equatable {
         // The second half keeps zero-length events that sit exactly on midnight.
         guard source.start < day.end,
               source.end > day.start || source.start >= day.start else { return nil }
+        let link = source.location?.firstMatch(of: linkPattern).flatMap { URL(string: String($0.output)) }
         return DayEvent(
             // Occurrences of a recurring event share an identifier, so the start is part of it.
             id: "\(source.id)#\(source.start.timeIntervalSince1970)#\(day.start.timeIntervalSince1970)",
@@ -28,9 +32,19 @@ struct DayEvent: Identifiable, Equatable {
             day: day,
             color: source.cgColor.map(Color.init(cgColor:)) ?? .gray,
             isAllDay: source.isAllDay,
-            location: source.location.flatMap { $0.isEmpty ? nil : $0 },
+            location: source.location.flatMap { $0.isEmpty ? nil : $0 }?.replacing(linkPattern) { match in
+                URL(string: String(match.output)).flatMap(site) ?? String(match.output)
+            },
+            link: link,
             calendarName: source.calendarName
         )
+    }
+
+    /// Punctuation after a link isn't part of it.
+    nonisolated(unsafe) private static let linkPattern = #/https?://[^\s<>]*[^\s<>,;.)]/#
+
+    static func site(_ link: URL) -> String? {
+        link.host().map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
     }
 
     var startsEarlier: Bool { start < day.start }

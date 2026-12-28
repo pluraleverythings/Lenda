@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The year as an upright radio dial, down the side of the days: one tick per day, longer
-/// the fuller it is, with a fixed needle at the day on top. Drag to tune, tap to jump.
+/// The year as an upright radio dial, down the side of the days: one tick per day, with
+/// the hours of each calendar stacked on it in colour, and a fixed needle at the day on top. Drag to tune, tap to jump.
 struct YearDial: View {
     @ObservedObject var store: CalendarStore
     @ObservedObject var reel: Reel
@@ -58,10 +58,17 @@ struct YearDial: View {
             let y = Self.needleY + CGFloat(Double(index) - reel.position) * Self.spacing
             guard let day = store.day(at: index) else { continue }
             let date = day.date
-            let length = 4 + 12 * CGFloat(day.fullness)
+            var x = size.width - 8
+            for share in day.shares {
+                // Wide enough to see, however short.
+                let width = max(1.5, 16 * CGFloat(share.amount))
+                context.fill(Path(CGRect(x: x - width, y: y - 1.75, width: width, height: 3.5)),
+                             with: .color(share.color.opacity(index < today ? 0.5 : 1)))
+                x -= width
+            }
             var tick = Path()
             tick.move(to: CGPoint(x: size.width - 4, y: y))
-            tick.addLine(to: CGPoint(x: size.width - 4 - length, y: y))
+            tick.addLine(to: CGPoint(x: size.width - 8, y: y))
             context.stroke(tick, with: .color(index == today ? DR.accent : index < today ? DR.inkSecondary.opacity(0.6) : DR.ink),
                            lineWidth: index == today ? 2.5 : 1.25)
 

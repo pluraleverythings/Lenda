@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Lenda
 
@@ -164,8 +165,34 @@ final class DayEventTests: XCTestCase {
         XCTAssertEqual(strip.window, day(10))
     }
 
+    func test_shares_splitTheDayByCalendar_inTheSameOrderEveryDay() {
+        let red = CGColor(red: 1, green: 0, blue: 0, alpha: 1), blue = CGColor(red: 0, green: 0, blue: 1, alpha: 1)
+        func event(_ from: Int, _ to: Int, _ name: String, _ color: CGColor) -> SourceEvent {
+            .make(start: TestDate.date(hour: from), end: TestDate.date(hour: to), calendar: name, color: color)
+        }
+        func shares(_ events: SourceEvent...) -> [DayBucket.Share] { DayBucket(interval: day(10), sources: events).shares }
+        let expected = [DayBucket.Share(color: Color(cgColor: blue), amount: 0.25),
+                        DayBucket.Share(color: Color(cgColor: red), amount: 0.375)]
+        XCTAssertEqual(shares(event(9, 10, "Work", red), event(10, 12, "Home", blue), event(13, 15, "Work", red)), expected)
+        // More than fits is scaled down, and keeps its proportions.
+        XCTAssertEqual(shares(event(0, 12, "Home", blue), event(12, 16, "Work", red)).map(\.amount), [0.75, 0.25])
+    }
+
+    func test_linkInALocation_isShortenedToItsSite() {
+        func event(_ place: String) -> DayEvent {
+            DayEvent.project(.make(start: TestDate.date(hour: 9), end: TestDate.date(hour: 10), location: place), onto: day(10))!
+        }
+        let call = event("https://www.example.com/j/123?pwd=a.b, Room 4")
+        XCTAssertEqual(call.location, "example.com, Room 4")
+        XCTAssertEqual(call.link, URL(string: "https://www.example.com/j/123?pwd=a.b"))
+        XCTAssertEqual(event("12 High Street").location, "12 High Street")
+        XCTAssertNil(event("12 High Street").link)
+    }
+
     func test_fullness_countsOnlyThisDaysHours() {
-        func fullness(_ events: SourceEvent...) -> Double { DayBucket(interval: day(10), sources: events).fullness }
+        func fullness(_ events: SourceEvent...) -> Double {
+            DayBucket(interval: day(10), sources: events).shares.reduce(0) { $0 + $1.amount }
+        }
         XCTAssertEqual(fullness(), 0)
         XCTAssertEqual(fullness(.make(start: TestDate.date(day: 9, hour: 20), end: TestDate.date(hour: 2))), 0.25)
         XCTAssertEqual(fullness(.make(start: TestDate.date(hour: 8), end: TestDate.date(hour: 20))), 1)
