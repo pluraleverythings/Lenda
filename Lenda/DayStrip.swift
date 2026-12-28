@@ -1,6 +1,6 @@
 import Foundation
 
-/// The to-scale window behind today's strip: 08:00–20:00, stretched to whole hours when
+/// The to-scale window behind a day's dial: 08:00–20:00, stretched to whole hours when
 /// something happens outside it.
 struct DayStrip: Equatable {
     let window: DateInterval
@@ -26,7 +26,7 @@ struct DayStrip: Equatable {
         ticks = (first...last).filter { $0 % 3 == 0 && $0 < 24 }.map(hour)
     }
 
-    /// 0 at the left edge, 1 at the right, clamped.
+    /// 0 at the start, 1 at the end, clamped.
     func fraction(_ date: Date) -> Double {
         min(1, max(0, date.timeIntervalSince(window.start) / window.duration))
     }

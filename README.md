@@ -2,26 +2,27 @@
 
 [![CI](https://github.com/pluraleverythings/lenda/actions/workflows/ci.yml/badge.svg)](https://github.com/pluraleverythings/lenda/actions/workflows/ci.yml)
 
-A paper week planner for iPhone.
+A paper agenda for iPhone.
 
 ## What it does
 
-Lenda writes your calendar out like a paper agenda: one week per page, every event
-readable, no space spent on empty hours.
+Lenda writes your calendar out like a paper agenda in three columns: the year, the day, and
+what's on.
 
-- **One week fills the screen.** Swipe for the next one, or drag the dial under the header
-  to tune through the year. Tap the dates to jump anywhere within ten years; the **today**
-  key brings you back, and its lamp is lit when you're there.
-- **Times you can scan.** Each time is a badge edged in its calendar's colour: hour large,
-  minutes small, and no minutes on the hour. Back-to-back events have joined badges with
-  a dot where one runs into the next. Overlapping events stack like cards, the earlier
-  one showing from behind for as long as it lasts.
-- **Height follows content.** An empty day is one thin line. Busy days take what they
-  need, and spare room is shared between the days that have something on.
-- **Nothing is hidden.** A full week gets smaller type, then two columns on busy days,
-  then scrolls. There is never a "+3 more".
-- **Today in detail.** Start and end, length, place, a strip showing the day to scale,
-  and a line marking now.
+- **The year** is an upright dial with a tick per day, longer the fuller the day. The needle
+  marks the day in focus. Drag it to travel, tap it to jump; it runs ten years either way.
+- **The day in focus is drawn large.** Its dial shows the hours to scale against the colour
+  of the sky, night to dusk, with a line from each event to its place in the list. Around
+  today, tomorrow is large too. Today also has a needle at now, and says what's next.
+- **The other days are plain text:** date, hours and titles, beside a thin line of when. An
+  empty day is one line.
+- **Scroll to change focus.** Days grow as they reach the top. Tap the month to pick a date.
+  The **today** key brings you back, and its lamp is lit when you're there.
+- **Times you can scan.** Hour large, minutes small, and no minutes on the hour. In a
+  large day, each time is a badge edged in its calendar's colour. Back-to-back events have
+  joined badges with a dot where one runs into the next. Overlapping events stack like
+  cards, the earlier one showing from behind for as long as it lasts.
+- **Nothing is hidden.** There is never a "+3 more"; a day too long for the screen scrolls.
 - **Always current.** Calendar changes appear by themselves. Cancelled events and
   invitations you declined are left out.
 - **Tap an event** for its details, or **a day number** for the day's events and an
@@ -32,10 +33,13 @@ Lenda only reads calendars. It can't create or edit events yet.
 ## Look & feel
 
 After Dieter Rams' work for Braun. The page is the casing: warm off-white, or charcoal in
-dark mode. Times sit on it like calculator keys, neutral, with the calendar's colour down
-one edge. Today's strip is a radio dial with an orange needle at now. Lettering is
-Helvetica Neue with small lowercase labels. Orange is reserved for today and now, and
-nothing is there only for decoration. Text follows the system text size.
+dark mode. Times sit on it like calculator keys, and the year and the day are radio dials.
+Lettering is Helvetica Neue. Orange marks where you are in time and the one thing to press.
+The sky behind a day goes by the clock, not by where you are.
+
+Events and titles follow the system text size all the way up. The header, large dates and
+times stop growing earlier so the titles keep their room, and lettering on the dials is
+fixed; VoiceOver reads the full date and every event instead.
 
 ## Architecture
 
@@ -43,28 +47,33 @@ nothing is there only for decoration. Text follows the system text size.
 Lenda/
   LendaApp.swift               @main, wires up CalendarStore
   ContentView.swift            Access states, refresh on activation and day change
-  WeekPlannerView.swift        Header, date picker, one page per week
-  WeekDial.swift               The year as a tuning dial; drag or tap to change week
-  WeekPage.swift               Seven days in one screen; picks the largest type that fits
-  DaySection.swift             One day: compact lines, or today in detail
+  AgendaView.swift             Header and date picker, over the year dial and the days
+  DayScroller.swift            Native scrolling, turned into a position in days
+  DayTrack.swift               The arithmetic of that: distances, resting places, steps
+  DayReel.swift                Lays out the days from that position, plain or large
+  DayDial.swift                A day as an upright scale, and the colours of the sky
+  DayStrip.swift               Which hours a day's dial covers
+  EventLine.swift              One event in a large day, and the now line
+  YearDial.swift               The year as an upright tuning dial
   TimeBadge.swift              The time badge and its coloured shape
   DaySummarySheet.swift        A day's events and its on-device summary
+  SummaryService.swift         Protocol for the summary
+  AppleFoundationSummaryService.swift  On-device implementation
   PermissionView.swift         Shown when calendar access was refused
 
   CalendarSource.swift         Protocol + plain SourceEvent struct (EventKit-free)
   EventKitCalendarSource.swift Production implementation
   SampleCalendarSource.swift   Fixed sample weeks for screenshots (debug builds only)
-  CalendarStore.swift          @MainActor ObservableObject; serves and caches weeks
+  CalendarStore.swift          @MainActor ObservableObject; serves days, cached by week
   DayBucket.swift              One day's events in reading order
   DayEvent.swift               A SourceEvent seen from one day, and its time text
   ClockTime.swift              A time split into hour, minutes and AM/PM
   EventRow.swift               Which events join or overlap, and how badges stack
-  DayStrip.swift               Scale behind today's strip
   Theme.swift                  Design tokens (DR namespace)
 ```
 
 `CalendarSource` keeps EventKit out of the rest of the app and lets the tests drive
-`CalendarStore` with a fake. The store asks for one week at a time, which also stays
+`CalendarStore` with a fake. The store asks for eight weeks at a time, which also stays
 clear of EventKit's four-year limit on a single query.
 
 ## Build, run, test

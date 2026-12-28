@@ -1,91 +1,59 @@
 import SwiftUI
 
+/// Type sizes for a time: large beside a dial, or in the plain text of the other days.
+enum BadgeSize {
+    case featured, plain
+
+    var hourFont: Font { self == .featured ? DR.type(.headline, .semibold) : DR.type(.footnote, .semibold) }
+    var minuteFont: Font { self == .featured ? DR.type(.caption2, .medium) : DR.type(.caption2) }
+    /// Lines the tops of the minutes up with the top of the hour.
+    var minuteRaise: CGFloat { self == .featured ? 4 : 1.5 }
+    var lineSpacing: CGFloat { self == .featured ? 6 : 4 }
+}
+
 /// Hour large, minutes small and raised. Always as wide as the widest time.
 struct ClockText: View {
     let time: ClockTime
-    let density: Density
-    var showsPeriod = true
-    /// Nil keeps hours and minutes in columns, for times above each other. In a range each
-    /// time is pushed towards the dash instead, so the pair reads as one.
-    var pushed: Side?
-
-    enum Side { case left, right }
+    let size: BadgeSize
 
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     var body: some View {
-        Group {
-            if let pushed {
-                columns.hidden().overlay(
-                    alignment: pushed == .left ? .leadingFirstTextBaseline : .trailingFirstTextBaseline
-                ) {
-                    HStack(alignment: .firstTextBaseline, spacing: 1) {
-                        hour(time.hour)
-                        if let minute = time.minute { small(minute).baselineOffset(density.minuteRaise * scale) }
-                        period
-                    }
-                    .fixedSize()
-                }
-            } else {
-                columns
-            }
+        // Hours and minutes keep to their columns, so times line up above each other.
+        HStack(alignment: .firstTextBaseline, spacing: 1) {
+            hour("00").hidden().overlay(alignment: .trailing) { hour(time.hour).fixedSize() }
+            small("00").hidden().overlay(alignment: .leading) { small(time.minute ?? "").fixedSize() }
+                .baselineOffset(size.minuteRaise * scale)
+            period
         }
         .monospacedDigit()
         .fixedSize()
     }
 
-    private var columns: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 1) {
-            hour("00").hidden().overlay(alignment: .trailing) { hour(time.hour).fixedSize() }
-            small("00").hidden().overlay(alignment: .leading) { small(time.minute ?? "").fixedSize() }
-                .baselineOffset(density.minuteRaise * scale)
-            period
-        }
-    }
-
     @ViewBuilder
     private var period: some View {
-        if showsPeriod, let period = time.period { small(period) }
+        if let period = time.period { small(period) }
     }
 
-    private func hour(_ text: String) -> Text { Text(text).font(density.hourFont) }
-    private func small(_ text: String) -> Text { Text(text).font(density.minuteFont) }
+    private func hour(_ text: String) -> Text { Text(text).font(size.hourFont) }
+    private func small(_ text: String) -> Text { Text(text).font(size.minuteFont) }
 }
 
-/// When an event happens. Shows the start, or start and end.
+/// When an event starts or, on a later day, when it ends.
 struct TimeBadge: View {
     let event: DayEvent
-    let density: Density
-    var showsEnd = false
+    let size: BadgeSize
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 2) {
-            if event.startsEarlier {
-                arrow
-                ClockText(time: ClockTime(event.end), density: density)
-            } else {
-                let start = ClockTime(event.start), end = ClockTime(event.end)
-                let hasEnd = showsEnd && event.end > event.start
-                ClockText(time: start, density: density,
-                          showsPeriod: !hasEnd || start.period != end.period,
-                          pushed: hasEnd ? .right : nil)
-                if hasEnd {
-                    if event.end.timeIntervalSince(event.start) >= 86_400 {
-                        arrow
-                    } else {
-                        Text("–").font(density.minuteFont).baselineOffset(1)
-                        ClockText(time: end, density: density, pushed: .left)
-                    }
-                }
-            }
+            if event.startsEarlier { Text("→").font(size.minuteFont) }
+            ClockText(time: ClockTime(event.startsEarlier ? event.end : event.start), size: size)
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 4)
-        // Beyond this a start and end no longer fit across the screen.
+        .padding(.leading, size == .featured ? 8 : 0)
+        .padding(.trailing, size == .featured ? 4 : 0)
+        // The text beside it needs the width more.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
-
-    private var arrow: some View { Text("→").font(density.minuteFont) }
 }
 
 /// The key a badge is printed on, with its calendar's colour down the edge. Joined to a

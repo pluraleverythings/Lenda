@@ -61,7 +61,7 @@ struct DaySummarySheet: View {
             } else if let errorMessage {
                 Text(errorMessage)
                     .font(DR.type(.footnote))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(DR.error)
                     .fixedSize(horizontal: false, vertical: true)
             } else if loading {
                 HStack(spacing: 8) {
@@ -108,7 +108,7 @@ struct DaySummarySheet: View {
 
     private func eventRow(_ ev: DayEvent, subtitle: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Rectangle().fill(ev.color).frame(width: 3, height: 28)
+            Rectangle().fill(ev.color).frame(width: 3)
             VStack(alignment: .leading, spacing: 0) {
                 Text(ev.title).font(DR.type(.subheadline)).foregroundStyle(DR.ink)
                 Text(subtitle)
@@ -117,6 +117,7 @@ struct DaySummarySheet: View {
             }
             Spacer(minLength: 0)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Generation

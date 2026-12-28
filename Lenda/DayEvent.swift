@@ -63,11 +63,10 @@ struct DayEvent: Identifiable, Equatable {
             : Date.IntervalFormatStyle(date: .abbreviated, time: .shortened).format(start..<end)
     }
 
-    /// "15m", "1h 30m". Nil when the length says nothing useful about this day.
-    var durationText: String? {
-        guard !coversDay, !startsEarlier, end > start else { return nil }
-        return Duration.seconds(end.timeIntervalSince(start))
-            .formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow))
+    /// "until 12:30". Nil when the badge already says it, or it ends on another day.
+    var endText: String? {
+        guard !coversDay, !startsEarlier, end > start, end.timeIntervalSince(start) < 86_400 else { return nil }
+        return String(localized: "until \(end.formatted(.clockTime))")
     }
 }
 

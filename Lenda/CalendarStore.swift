@@ -1,8 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// View-facing calendar state. Serves one week at a time from any `CalendarSource`,
-/// addressed by a page index: 0 is the week the app was launched in.
+/// View-facing calendar state. Serves days from any `CalendarSource`, loading them a few
+/// weeks at a time. Week 0 is the one the app was launched in, and day 0 is its first day.
 @MainActor
 final class CalendarStore: ObservableObject {
     enum AccessState: Equatable {
@@ -18,11 +18,13 @@ final class CalendarStore: ObservableObject {
 
     /// Ten years either way.
     let weekIndices = -520...520
+    var dayIndices: ClosedRange<Int> { weekIndices.lowerBound * 7...weekIndices.upperBound * 7 + 6 }
     let calendar: Calendar
     let now: () -> Date
 
     private let source: CalendarSource
-    private let launchDate: Date
+    /// Year, month and day, so that week 0 stays the same week in another time zone.
+    private let launchDay: DateComponents
     private var weeks: [Int: [DayBucket]] = [:]
 
     init(source: CalendarSource = EventKitCalendarSource(),
@@ -31,8 +33,9 @@ final class CalendarStore: ObservableObject {
         self.source = source
         self.calendar = calendar
         self.now = now
-        launchDate = now()
-        today = calendar.startOfDay(for: launchDate)
+        let today = calendar.startOfDay(for: now())
+        self.today = today
+        launchDay = calendar.dateComponents([.year, .month, .day], from: today)
         source.onChange = { [weak self] in
             MainActor.assumeIsolated { self?.invalidate() }
         }
@@ -60,6 +63,7 @@ final class CalendarStore: ObservableObject {
     func dayChanged() {
         let current = calendar.startOfDay(for: now())
         if current != today { today = current }
+        invalidate()    // a new time zone moves every midnight
     }
 
     private func invalidate() {
@@ -67,39 +71,68 @@ final class CalendarStore: ObservableObject {
         objectWillChange.send()
     }
 
+    // MARK: - Days
+
+    func dayIndex(for date: Date) -> Int {
+        let week = weekIndex(for: date)
+        let days = (startOfDay(date).timeIntervalSince(weekStart(at: week)) / 86_400).rounded()
+        return week * 7 + min(6, max(0, Int(days)))
+    }
+
+    func date(at index: Int) -> Date {
+        let first = weekStart(at: 0)
+        return startOfDay(calendar.date(byAdding: .day, value: index, to: first) ?? first)
+    }
+
+    /// Nil without access to the calendar.
+    func day(at index: Int) -> DayBucket? {
+        let week = Int((Double(index) / 7).rounded(.down))
+        let days = days(inWeek: week)
+        return days.isEmpty ? nil : days[index - week * 7]
+    }
+
     // MARK: - Weeks
 
     /// The page holding `date`, limited to the pages that exist.
     func weekIndex(for date: Date) -> Int {
         // Rounded, because a clock change makes some weeks an hour short or long.
-        let distance = weekStart(containing: date).timeIntervalSince(weekStart(containing: launchDate))
+        let distance = weekStart(containing: date).timeIntervalSince(firstWeek)
         let weeks = Int((distance / (7 * 86_400)).rounded())
         return min(weekIndices.upperBound, max(weekIndices.lowerBound, weeks))
     }
 
     func weekStart(at index: Int) -> Date {
-        let first = weekStart(containing: launchDate)
-        return startOfDay(calendar.date(byAdding: .weekOfYear, value: index, to: first) ?? first)
+        startOfDay(calendar.date(byAdding: .weekOfYear, value: index, to: firstWeek) ?? firstWeek)
     }
 
     /// The seven days of a week. Loaded on first use and kept until something changes.
     func days(inWeek index: Int) -> [DayBucket] {
         guard access == .granted else { return [] }
-        if let cached = weeks[index] { return cached }
+        if weeks[index] == nil { load(blockHolding: index) }
+        return weeks[index] ?? []
+    }
 
-        let first = weekStart(at: index)
-        let bounds = (0...7).map { startOfDay(calendar.date(byAdding: .day, value: $0, to: first) ?? first) }
-        let events = source.events(from: bounds[0], to: bounds[7])
-        let days = (0..<7).map {
-            DayBucket(interval: DateInterval(start: bounds[$0], end: bounds[$0 + 1]), sources: events)
+    /// The year dial shows months at once, so weeks are fetched eight to a query.
+    private func load(blockHolding index: Int) {
+        let size = 8
+        let first = Int((Double(index) / Double(size)).rounded(.down)) * size
+        // A second early, or a zero-length event right at the start could be left out.
+        let events = source.events(from: weekStart(at: first) - 1, to: weekStart(at: first + size))
+        for week in first..<first + size {
+            let start = weekStart(at: week)
+            let bounds = (0...7).map { startOfDay(calendar.date(byAdding: .day, value: $0, to: start) ?? start) }
+            let inWeek = events.filter { $0.start < bounds[7] && $0.end >= bounds[0] }
+            weeks[week] = (0..<7).map {
+                DayBucket(interval: DateInterval(start: bounds[$0], end: bounds[$0 + 1]), sources: inWeek)
+            }
         }
-        weeks[index] = days
-        return days
     }
 
     /// Where clocks change at midnight, a day can start at 01:00. Adding days to such a
     /// start keeps the 01:00, so every computed day goes through here.
     private func startOfDay(_ date: Date) -> Date { calendar.startOfDay(for: date) }
+
+    private var firstWeek: Date { weekStart(containing: calendar.date(from: launchDay) ?? today) }
 
     private func weekStart(containing date: Date) -> Date {
         calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)

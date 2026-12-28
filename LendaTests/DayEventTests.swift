@@ -138,4 +138,11 @@ final class DayEventTests: XCTestCase {
                            .make(start: TestDate.date(hour: 22), end: TestDate.date(day: 11, hour: 1))])
         XCTAssertEqual(strip.window, day(10))
     }
+
+    func test_fullness_countsOnlyThisDaysHours() {
+        func fullness(_ events: SourceEvent...) -> Double { DayBucket(interval: day(10), sources: events).fullness }
+        XCTAssertEqual(fullness(), 0)
+        XCTAssertEqual(fullness(.make(start: TestDate.date(day: 9, hour: 20), end: TestDate.date(hour: 2))), 0.25)
+        XCTAssertEqual(fullness(.make(start: TestDate.date(hour: 8), end: TestDate.date(hour: 20))), 1)
+    }
 }

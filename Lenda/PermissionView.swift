@@ -7,37 +7,39 @@ struct PermissionView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Calendar access")
-                .font(DR.type(.title3, .medium))
-                .foregroundStyle(DR.ink)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Calendar access")
+                    .font(DR.type(.title3, .medium))
+                    .foregroundStyle(DR.ink)
 
-            Text("Lenda needs to read your calendars to write out your week. Events stay on this device.")
-                .font(DR.type(.subheadline))
-                .foregroundStyle(DR.inkSecondary)
+                Text("Lenda needs to read your calendars to write out your days. Events stay on this device.")
+                    .font(DR.type(.subheadline))
+                    .foregroundStyle(DR.inkSecondary)
 
-            Button {
-                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-            } label: {
-                Text("Open Settings")
-                    .font(DR.type(.subheadline, .semibold))
-                    .foregroundStyle(DR.onAccentKey)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(DR.accentKey)
+                Button {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                } label: {
+                    Text("Open Settings")
+                        .font(DR.type(.subheadline, .semibold))
+                        .foregroundStyle(DR.onAccentKey)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(DR.accentKey)
+                }
+                .buttonStyle(.plain)
+
+                Text("In Settings, find Lenda, open Calendars and choose Full Access.")
+                    .font(DR.type(.caption))
+                    .foregroundStyle(DR.inkSecondary)
+
+                if let error = store.lastError {
+                    Text(error).font(DR.type(.footnote)).foregroundStyle(DR.error)
+                }
             }
-            .buttonStyle(.plain)
-
-            Text("In Settings, find Lenda, open Calendars and choose Full Access.")
-                .font(DR.type(.caption))
-                .foregroundStyle(DR.inkSecondary)
-
-            if let error = store.lastError {
-                Text(error).font(DR.type(.footnote)).foregroundStyle(.red)
-            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(.horizontal, DR.horizontalPadding)
+            .padding(.vertical, 24)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, DR.horizontalPadding)
-        .padding(.top, 24)
     }
 }

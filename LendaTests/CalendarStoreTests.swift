@@ -169,4 +169,45 @@ final class CalendarStoreTests: XCTestCase {
         XCTAssertEqual(store.today, TestDate.date(day: 17))
         XCTAssertEqual(store.weekIndex(for: store.today), 1)
     }
+
+    func test_dayIndex_roundTrips_andMatchesTheDayServed() async {
+        let store = makeStore()
+        await store.becameActive()
+        for index in [-3640, -400, -8, -7, -1, 0, 6, 7, 200, 3646] {
+            XCTAssertEqual(store.dayIndex(for: store.date(at: index)), index)
+            XCTAssertEqual(store.day(at: index)?.date, store.date(at: index))
+        }
+        XCTAssertEqual(store.dayIndex(for: .distantPast), -3640)
+        XCTAssertEqual(store.dayIndex(for: .distantFuture), 3646)
+    }
+
+    func test_newTimeZone_keepsDaysAtTheirIndex() {
+        let zone = NSTimeZone.default
+        defer { NSTimeZone.default = zone }
+        NSTimeZone.default = TimeZone(identifier: "Europe/Berlin")!
+        // Monday 00:30 in Berlin is still Sunday, and the week before, in New York.
+        var now = Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 9, hour: 0, minute: 30))!
+        let store = CalendarStore(source: FakeCalendarSource(), now: { now })
+        let index = store.dayIndex(for: now)
+
+        NSTimeZone.default = TimeZone(identifier: "America/New_York")!
+        store.dayChanged()
+        XCTAssertEqual(store.dayIndex(for: now), index - 1)
+        now += 86_400
+        store.dayChanged()
+        XCTAssertEqual(store.dayIndex(for: store.today), index)
+    }
+
+    /// Weeks are fetched eight at a time, and week 0 starts a block.
+    func test_eventsAcrossTwoFetches_areOnBothSides_once() async {
+        let source = FakeCalendarSource()
+        source.events = [
+            .make(title: "trip", start: TestDate.date(day: 9, hour: 20), end: TestDate.date(day: 10, hour: 6)),
+            .make(title: "midnight", start: TestDate.date(day: 10), end: TestDate.date(day: 10)),
+        ]
+        let store = CalendarStore(source: source, calendar: TestDate.mondayCalendar, now: { TestDate.referenceToday })
+        await store.becameActive()
+        XCTAssertEqual(store.day(at: -1)?.events.map(\.title), ["trip"])
+        XCTAssertEqual(store.day(at: 0)?.events.map(\.title), ["trip", "midnight"])
+    }
 }

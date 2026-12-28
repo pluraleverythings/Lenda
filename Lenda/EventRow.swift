@@ -64,16 +64,6 @@ struct EventRow: Identifiable, Equatable {
         }
     }
 
-    /// Rows cut out of a longer list, without the ends that led to rows elsewhere.
-    static func column(_ rows: ArraySlice<EventRow>) -> [EventRow] {
-        var rows = Array(rows)
-        guard let last = rows.indices.last else { return rows }
-        rows[0].joined = nil
-        rows[last].continues = false
-        for i in rows[last].underlying.indices { rows[last].underlying[i].continues = false }
-        return rows
-    }
-
     /// Which event each one runs into, at most one to one. Prefers an event with some
     /// length, so a reminder at the same minute doesn't come between two meetings.
     private static func successors(in events: [DayEvent]) -> [Int: Int] {

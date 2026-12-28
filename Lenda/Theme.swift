@@ -17,7 +17,10 @@ enum DR {
     static let rule = shade(light: 0xCBC8BC, dark: 0x3B3934, highLight: 0x7D7A6F, highDark: 0x8A867B)
     static let hairline: CGFloat = 0.5
 
-    /// The single functional accent, a Braun-ish warm orange. Reserved for today and now.
+    static let error = shade(light: 0xA8201A, dark: 0xFF9B90)
+
+    /// The single functional accent, a Braun-ish warm orange: where you are in time, and
+    /// the one thing to press.
     /// For shapes; the two below are for lettering, which needs 4.5:1.
     static let accent = Color.accentColor
     static let accentInk = shade(light: 0xB83C15, dark: 0xFF7A45)
@@ -25,7 +28,7 @@ enum DR {
     static let accentKey = shade(light: 0xC8431A, dark: 0xFF7A45)
     static let onAccentKey = shade(light: 0xFFFFFF, dark: 0x1B1A18)
 
-    /// Day labels and the header stop growing here, or they would break or push out the events.
+    /// The header stops growing here, or it would no longer fit on one line.
     static let largestLabel = DynamicTypeSize.accessibility2
     static let horizontalPadding: CGFloat = 16
 
@@ -34,6 +37,8 @@ enum DR {
     /// otherwise ignore.
     static func type(_ style: Font.TextStyle, _ weight: Font.Weight = .regular) -> Font {
         let size: CGFloat = switch style {
+        case .largeTitle: 44
+        case .title: 24
         case .title3: 20
         case .headline, .body: 17
         case .subheadline: 15

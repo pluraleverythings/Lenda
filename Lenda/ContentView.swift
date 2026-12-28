@@ -4,8 +4,10 @@ struct ContentView: View {
     @EnvironmentObject private var store: CalendarStore
     @Environment(\.scenePhase) private var scenePhase
 
+
+    /// Midnight, or a new time zone.
     private let dayChanged = NotificationCenter.default
-        .publisher(for: .NSCalendarDayChanged)
+        .publisher(for: UIApplication.significantTimeChangeNotification)
         .receive(on: RunLoop.main)
 
     var body: some View {
@@ -13,12 +15,12 @@ struct ContentView: View {
             switch store.access {
             case .unknown: ProgressView().controlSize(.large)
             case .denied: PermissionView()
-            case .granted: WeekPlannerView(store: store)
+            case .granted: AgendaView(store: store)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DR.surface.ignoresSafeArea())
-        .tint(DR.accent)
+        .tint(DR.accentInk)
         .onChange(of: scenePhase, initial: true) { _, phase in
             guard phase == .active else { return }
             Task { await store.becameActive() }

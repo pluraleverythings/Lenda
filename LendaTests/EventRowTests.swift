@@ -89,13 +89,6 @@ final class EventRowTests: XCTestCase {
         XCTAssertEqual(rows.map(\.level), [0, 0, 1])
     }
 
-    func test_column_dropsEndsThatLedElsewhere() {
-        let all = rows((60, 90), (90, 120), (120, 150))
-        let column = EventRow.column(all[1...1])
-        XCTAssertNil(column[0].joined)
-        XCTAssertFalse(column[0].continues)
-    }
-
     func test_relationText_saysWhatTheBadgesShow() {
         XCTAssertEqual(rows((60, 90), (90, 120)).map(\.relationText), [nil, "straight after a"])
         XCTAssertEqual(rows((60, 120), (90, 150)).map(\.relationText), [nil, "overlaps a"])

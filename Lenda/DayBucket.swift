@@ -10,6 +10,14 @@ struct DayBucket: Identifiable, Equatable {
     var date: Date { interval.start }
     var events: [DayEvent] { allDayEvents + timedEvents }
 
+    /// How much of an eight-hour day is taken, 0 to 1.
+    var fullness: Double {
+        let taken = timedEvents.reduce(0) {
+            $0 + max(0, min($1.end, interval.end).timeIntervalSince(max($1.start, interval.start)))
+        }
+        return min(1, taken / (8 * 3600))
+    }
+
     init(interval: DateInterval, sources: [SourceEvent]) {
         self.interval = interval
         let events = sources

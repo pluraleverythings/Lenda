@@ -1,0 +1,170 @@
+import SwiftUI
+
+/// Where the agenda is, in days. Everything that moves on screen is worked out from it.
+@MainActor
+final class Reel: ObservableObject {
+    @Published fileprivate(set) var position: Double
+    fileprivate(set) var track: DayTrack
+    /// Set while something other than the scroll view is moving it.
+    var isHeld = false
+    fileprivate var scroll: ((Double, Bool) -> Void)?
+    fileprivate var trackChanged: (() -> Void)?
+
+    init(position: Double, range: ClosedRange<Int>) {
+        self.position = position
+        track = DayTrack(range: range)
+    }
+
+    var topDay: Int { track.topDay(at: position) }
+
+    func move(to target: Double, animated: Bool = false) {
+        let target = track.clamp(target)
+        if let scroll { scroll(target, animated) } else { position = target }
+    }
+
+    /// Stops where a scroll would, after moving freely.
+    func settle() { move(to: track.rest(near: position)) }
+
+    /// Reports the full height of the day on top.
+    func measured(_ day: Int, height: CGFloat) {
+        let old = track
+        track.measured(day, height: height)
+        if track != old { trackChanged?() }
+    }
+}
+
+/// Native scrolling over a `DayTrack`. The content stays put and draws itself from
+/// `reel.position`, so days can change size as they move without the scrolling and the
+/// layout chasing each other.
+struct DayScroller<Content: View>: UIViewControllerRepresentable {
+    let reel: Reel
+    @ViewBuilder let content: () -> Content
+
+    func makeUIViewController(context: Context) -> DayScrollController {
+        let host = UIHostingController(rootView: content())
+        host.safeAreaRegions = []    // days run on under the home indicator
+        return DayScrollController(reel: reel, content: host)
+    }
+
+    func updateUIViewController(_ controller: DayScrollController, context: Context) {}
+}
+
+final class DayScrollController: UIViewController, UIScrollViewDelegate {
+    private let reel: Reel
+    private let content: UIViewController
+    private let scrollView = ScrollView()
+    /// Where an animated move is going. Kept as a position, because the distance to it
+    /// changes if a tall day is measured on the way.
+    private var goal: Double?
+
+    init(reel: Reel, content: UIViewController) {
+        self.reel = reel
+        self.content = content
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.decelerationRate = .fast
+        scrollView.scrollsToTop = false    // the top is ten years ago
+        scrollView.step = { [reel] in reel.move(to: reel.track.step($0, from: reel.position)) }
+        view.addSubview(scrollView)
+        addChild(content)
+        content.view.backgroundColor = .clear
+        scrollView.addSubview(content.view)
+        content.didMove(toParent: self)
+        reel.scroll = { [weak self] target, animated in
+            guard let self else { return }
+            goal = animated ? target : nil
+            scrollView.setContentOffset(CGPoint(x: 0, y: reel.track.offset(for: target)), animated: animated)
+        }
+        reel.trackChanged = { [weak self] in self?.fitTrack() }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // The end of a tall day should come to rest clear of the home indicator.
+        let viewport = view.bounds.height - (view.window?.safeAreaInsets.bottom ?? 0)
+        guard scrollView.frame != view.bounds || reel.track.viewport != viewport else { return }
+        scrollView.delegate = nil
+        scrollView.frame = view.bounds
+        reel.track.viewport = viewport
+        fitTrack()
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
+    /// Fits the scroll view to the track again, staying at the same position.
+    private func fitTrack() {
+        scrollView.delegate = nil    // the offset changes here, but nothing has scrolled
+        scrollView.contentSize = CGSize(width: view.bounds.width, height: reel.track.length + view.bounds.height)
+        let offset = reel.track.offset(for: reel.position)
+        if abs(scrollView.contentOffset.y - offset) > 0.5 { scrollView.contentOffset.y = offset }
+        scrollView.delegate = self
+        pinContent()
+        if let goal {
+            reel.move(to: goal, animated: true)
+        } else if !scrollView.isTracking, !scrollView.isDecelerating, !reel.isHeld {
+            settle()    // the day may fit now, and shouldn't stay partly off the top
+        }
+    }
+
+    private func pinContent() {
+        content.view.frame = CGRect(origin: scrollView.contentOffset, size: scrollView.bounds.size)
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        pinContent()
+        reel.position = reel.track.position(at: scrollView.contentOffset.y)
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { goal = nil }
+
+    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
+                                   targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        let target = reel.track.position(at: targetContentOffset.pointee.y)
+        targetContentOffset.pointee.y = reel.track.offset(for: reel.track.rest(near: target))
+    }
+
+    /// A touch can stop the scroll anywhere, and a tall day is only measured on the way.
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { settle() }
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        // Also called for an animation that a re-fit cut short; that one carries on.
+        if let goal, abs(reel.track.offset(for: goal) - scrollView.contentOffset.y) > 0.5 {
+            reel.move(to: goal, animated: true)
+        } else {
+            goal = nil
+            settle()
+        }
+    }
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate: Bool) {
+        if !willDecelerate { settle() }
+    }
+
+    private func settle() {
+        let rest = reel.track.rest(near: reel.position)
+        if abs(reel.track.offset(for: rest) - scrollView.contentOffset.y) > 0.5 { reel.move(to: rest, animated: true) }
+    }
+
+    /// VoiceOver's three-finger swipe moves a day, or a screenful of a long one.
+    private final class ScrollView: UIScrollView {
+        var step: ((Int) -> Void)?
+
+        override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+            switch direction {
+            case .up: step?(-1)
+            case .down: step?(1)
+            default: return false
+            }
+            UIAccessibility.post(notification: .pageScrolled, argument: nil)
+            return true
+        }
+    }
+}
