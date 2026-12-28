@@ -37,7 +37,7 @@ final class EventKitCalendarSource: CalendarSource {
         guard !calendars.isEmpty else { return [] }
 
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
-        return store.events(matching: predicate).filter(Self.isHappening).map { ek in
+        return store.events(matching: predicate).map { ek in
             SourceEvent(
                 id: Self.id(of: ek),
                 title: ek.title ?? "(No title)",
@@ -48,7 +48,8 @@ final class EventKitCalendarSource: CalendarSource {
                 calendarID: ek.calendar?.calendarIdentifier,
                 calendarName: ek.calendar?.title,
                 cgColor: ek.calendar?.cgColor,
-                isReadOnly: ek.calendar?.allowsContentModifications == false
+                isReadOnly: ek.calendar?.allowsContentModifications == false,
+                isOff: Self.isOff(ek)
             )
         }
     }
@@ -103,9 +104,9 @@ final class EventKitCalendarSource: CalendarSource {
     private static func id(of event: EKEvent) -> String { event.eventIdentifier ?? event.calendarItemIdentifier }
 
     /// Cancelled events and invitations the user declined aren't part of their day.
-    private static func isHappening(_ event: EKEvent) -> Bool {
-        event.status != .canceled
-            && event.attendees?.first(where: \.isCurrentUser)?.participantStatus != .declined
+    private static func isOff(_ event: EKEvent) -> Bool {
+        event.status == .canceled
+            || event.attendees?.first(where: \.isCurrentUser)?.participantStatus == .declined
     }
 }
 

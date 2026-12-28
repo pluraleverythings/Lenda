@@ -45,8 +45,9 @@ beside them, with the year in the corner.
   Whole-day events sit side by side, and the day in focus drops its second lines when that
   makes it fit.
 - **Always current.** Calendar changes appear by themselves. Cancelled events and
-  invitations you declined are left out. So are the "Free" and "Busy" copies from a calendar
-  that is shared as availability only, unless a "Busy" is the only sign that you're taken.
+  invitations you declined are left out. So are the "Free", "Busy" and "Tentative" copies
+  from a calendar that is shared as availability only, also those of what you declined. A
+  "Busy" stays if it is the only sign that you're taken.
 - **Tap an event** for its details, and tap those for all of it: notes, people, editing,
   deleting, and answering an invitation, on the system's own screen. Tap **a day number** for
   the day's events and an on-device summary (iOS 26 with Apple Intelligence).

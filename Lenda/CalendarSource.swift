@@ -15,18 +15,21 @@ struct SourceEvent: Equatable {
     let cgColor: CGColor?
     /// In a calendar the user can't change, such as a subscription.
     let isReadOnly: Bool
+    /// Cancelled, or an invitation that was declined.
+    var isOff = false
 }
 
 /// Calendars can be shared or published as availability only. Next to the calendar they
 /// were made from, their events are copies with the title replaced by a status.
 extension [SourceEvent] {
-    /// Drops what mirrored calendars add nothing with: free time, and time that an event
-    /// with a real title already takes. Any other "Busy" stays; it's all we know.
+    /// Drops what is off, and what mirrored calendars add nothing with: free time, a maybe
+    /// without a name, and copies of events with a real title. Those that are off count here,
+    /// or declining one would bring out its copy. Any other "Busy" stays; it's all we know.
     var withoutMirrored: [SourceEvent] {
         let named = Set(filter { $0.status == nil }.map { [$0.start, $0.end] })
         return filter {
-            guard let status = $0.status else { return true }
-            return status != "free" && !named.contains([$0.start, $0.end])
+            guard let status = $0.status else { return !$0.isOff }
+            return !$0.isOff && !["free", "tentative"].contains(status) && !named.contains([$0.start, $0.end])
         }
     }
 }

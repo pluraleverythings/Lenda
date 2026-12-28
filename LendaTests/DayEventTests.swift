@@ -96,7 +96,18 @@ final class DayEventTests: XCTestCase {
         let events = [event("Review", 9, mirrored: false), event("Busy", 9), event("Tentative", 9),
                       event("Free", 10), event("Busy", 11), event("Tentative", 11),
                       event("Free", 12, mirrored: false), event("Free", 13, at: "Museum"), event("Free lunch", 14)]
-        XCTAssertEqual(events.withoutMirrored, [events[0]] + events[4...])
+        XCTAssertEqual(events.withoutMirrored, [events[0], events[4]] + events[6...])
+    }
+
+    func test_aDeclinedEvent_takesItsCopiesWithIt() {
+        func event(_ title: String, _ hour: Int, isCopy: Bool = false, isOff: Bool = false) -> SourceEvent {
+            let start = TestDate.referenceToday.addingTimeInterval(Double(hour) * 3600)
+            return SourceEvent(id: "\(title)\(hour)", title: title, start: start, end: start + 3600, isAllDay: false, location: nil,
+                               calendarID: nil, calendarName: nil, cgColor: nil, isReadOnly: isCopy, isOff: isOff)
+        }
+        let events = [event("Declined", 9, isOff: true), event("Busy", 9, isCopy: true), event("Tentative", 9, isCopy: true),
+                      event("Kept", 10), event("Busy", 11, isCopy: true)]
+        XCTAssertEqual(events.withoutMirrored.map(\.title), ["Kept", "Busy"])
     }
 
     // MARK: - Badges
