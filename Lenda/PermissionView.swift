@@ -13,7 +13,7 @@ struct PermissionView: View {
                     .font(DR.type(.title3, .medium))
                     .foregroundStyle(DR.ink)
 
-                Text("Lenda needs your calendars to write out your days and to save what you add. It sends them to no one.")
+                Text("Lancetta needs your calendars to write out your days and to save what you add. It sends them to no one.")
                     .font(DR.type(.subheadline))
                     .foregroundStyle(DR.inkSecondary)
 
@@ -29,7 +29,7 @@ struct PermissionView: View {
                 }
                 .buttonStyle(.plain)
 
-                Text("In Settings, find Lenda, open Calendars and choose Full Access.")
+                Text("In Settings, find Lancetta, open Calendars and choose Full Access.")
                     .font(DR.type(.caption))
                     .foregroundStyle(DR.inkSecondary)
 

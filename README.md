@@ -1,4 +1,4 @@
-# Lenda
+# Lancetta
 
 [![CI](https://github.com/pluraleverythings/lenda/actions/workflows/ci.yml/badge.svg)](https://github.com/pluraleverythings/lenda/actions/workflows/ci.yml)
 
@@ -6,7 +6,7 @@ A paper agenda for iPhone.
 
 ## What it does
 
-Lenda writes your calendar out like a paper agenda: the hours of the day, and what's on
+Lancetta writes your calendar out like a paper agenda: the hours of the day, and what's on
 beside them, with the year in the corner.
 
 - **The year** is on a knob in the corner under your thumb, with a tick per day, and the hours each calendar takes

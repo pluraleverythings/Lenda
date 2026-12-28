@@ -57,7 +57,7 @@ final class VoiceInput: ObservableObject {
 
         var errorDescription: String? {
             switch self {
-            case .microphone: String(localized: "Allow the microphone for Lenda in Settings to speak events.")
+            case .microphone: String(localized: "Allow the microphone for Lancetta in Settings to speak events.")
             case .language: String(localized: "This phone can't listen in English yet. You can type instead.")
             }
         }

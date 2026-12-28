@@ -1,4 +1,4 @@
-Lenda turns the calendars already on your iPhone into a paper agenda. Your day is drawn to scale, so you see at a glance what is full and what is free.
+Lancetta turns the calendars already on your iPhone into a paper agenda. Your day is drawn to scale, so you see at a glance what is full and what is free.
 
 YOUR DAY, TO SCALE
 Today and the days after it, one below the other. Each has a dial with its hours, and a line shows where you are now. Meetings that follow on are joined, and ones that clash overlap.
@@ -10,7 +10,7 @@ THE YEAR UNDER YOUR THUMB
 Turn the knob in the corner to move through the year. Hold it and the days grow, so you can pick one. Tap the date to come back to today.
 
 JUST WRITE IT DOWN
-Type "Lunch with Ana tomorrow at 1" and Lenda works out the day and time. On iOS 26 you can say it instead. Adding by writing or voice is in English for now.
+Type "Lunch with Ana tomorrow at 1" and Lancetta works out the day and time. On iOS 26 you can say it instead. Adding by writing or voice is in English for now.
 
 YOURS
 - Show or hide each calendar with a tap
@@ -19,4 +19,4 @@ YOURS
 - Larger text and VoiceOver
 
 PRIVATE
-No account, no ads, no tracking. Lenda sends nothing to us or to anyone else.
+No account, no ads, no tracking. Lancetta sends nothing to us or to anyone else.

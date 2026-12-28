@@ -1,9 +1,9 @@
-# Lenda support
+# Lancetta support
 
-**I see no events.** Open Settings > Apps > Lenda > Calendars and choose Full Access. Then hold the
+**I see no events.** Open Settings > Apps > Lancetta > Calendars and choose Full Access. Then hold the
 calendar key beside the knob and check that your calendars are switched on.
 
-**A calendar is missing.** Lenda shows the calendars that are on your iPhone. Add the account in
+**A calendar is missing.** Lancetta shows the calendars that are on your iPhone. Add the account in
 Settings > Apps > Calendar > Calendar Accounts.
 
 **Speaking an event doesn't work.** It needs iOS 26 or later, access to the microphone, and works in
