@@ -50,14 +50,17 @@ struct AgendaView: View {
                     .ignoresSafeArea(edges: .bottom)
                     .shown(!showsWeek)
                 if let week = showsWeek ? topWeek : restingWeek {
-                    WeekReel(store: store, week: week, showsWeekend: weekendIsOut, homing: homing, turn: { week in
-                        reel.move(to: Double(store.mainDay(inWeek: week, showsWeekend: weekendIsOut)))
-                    }, open: { day in
-                        reel.move(to: Double(store.dayIndex(for: day.date)))
-                        showsWeek = false
-                    })
-                    .equatable()    // or it is worked out again for every step of a scroll
-                    .environment(\.isInSight, weekIsInSight)
+                    VStack(spacing: 0) {
+                        weekendKey
+                        WeekReel(store: store, week: week, showsWeekend: weekendIsOut, homing: homing, turn: { week in
+                            reel.move(to: Double(store.mainDay(inWeek: week, showsWeekend: weekendIsOut)))
+                        }, open: { day in
+                            reel.move(to: Double(store.dayIndex(for: day.date)))
+                            showsWeek = false
+                        })
+                        .equatable()    // or it is worked out again for every step of a scroll
+                        .environment(\.isInSight, weekIsInSight)
+                    }
                     .shown(showsWeek)
                 }
             }
@@ -133,16 +136,11 @@ struct AgendaView: View {
             if draft == nil, let added = store.lastAdded {
                 undo(added)
             } else {
-                // One above the other, so that a calendar's name has room, however long.
-                VStack(alignment: .trailing, spacing: 2) {
-                    if showsWeek { weekendKey }
-                    CalendarKey(store: store)
-                }
-                .menuStyle(.button)    // or the style below doesn't reach it
-                .buttonStyle(KeyStyle())
-                .sensoryFeedback(.selection, trigger: store.hiddenCalendars)
-                .sensoryFeedback(.selection, trigger: showsWeekend)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                CalendarKey(store: store)
+                    .menuStyle(.button)    // or the style below doesn't reach it
+                    .buttonStyle(KeyStyle())
+                    .sensoryFeedback(.selection, trigger: store.hiddenCalendars)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
         }
         .accessibilityHidden(draft != nil)
@@ -172,18 +170,27 @@ struct AgendaView: View {
     /// Finding the key takes longer by ear.
     private var undoTime: Duration { .seconds(UIAccessibility.isVoiceOverRunning ? 30 : 8) }
 
-    /// Its lamp is lit while the weekend shows. Otherwise it says how much is out of sight.
+    /// Under "week" in the header. Its lamp is lit while the weekend shows. Otherwise it says how much is out of sight.
     private var weekendKey: some View {
-        let hidden = Week(days: store.days(inWeek: topWeek), calendar: store.calendar,
-                          showsWeekend: weekendIsOut, now: store.now()).hiddenCount
+        let hidden = !showsWeek || weekendIsOut ? 0 :
+            Week(days: store.days(inWeek: topWeek), calendar: store.calendar, showsWeekend: false, now: store.now()).hiddenCount
         return Button { withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { showsWeekend = !weekendIsOut } } label: {
-            BarKey(title: Text("weekend"), lamp: weekendIsOut ? DR.accent : nil, count: hidden)
+            BarKey(title: Text("weekend"), lamp: weekendIsOut ? DR.accent : nil, count: hidden, height: 28)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(KeyStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(weekendIsOut ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel("Weekend")
         .accessibilityValue(weekendIsOut ? "Shown" : hidden > 0 ? "Hidden, with \(hidden) \(hidden == 1 ? "event" : "events")" : "Hidden")
         .accessibilityShowsLargeContentViewer { Text("Weekend") }
+        .sensoryFeedback(.selection, trigger: showsWeekend)
+        .dynamicTypeSize(...DR.largestLabel)
+        .padding(.vertical, -8)    // easier to hit than it looks
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.trailing, DR.horizontalPadding + 32)    // the settings key's width
     }
 
     /// Today's date. Its lamp is lit when you're there.
@@ -419,6 +426,7 @@ private struct BarKey: View {
     let lamp: Color?
     /// How much is out of sight.
     var count = 0
+    var height: CGFloat = 44
 
     var body: some View {
         HStack(spacing: 6) {
@@ -430,7 +438,7 @@ private struct BarKey: View {
         .lineLimit(1)
         .minimumScaleFactor(0.85)
         .padding(.horizontal, 10)
-        .frame(minHeight: 44)
+        .frame(minHeight: height)
         .contentShape(Rectangle())    // corners too
         .background { Capsule().fill(DR.key).shadow(color: .black.opacity(0.3), radius: 0.5, y: 0.75) }
     }

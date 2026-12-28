@@ -29,11 +29,12 @@ beside them, with the year in the corner.
   whole-day events as bars across the days they take. The dials stay while the list below
   scrolls. It opens at the present, with the next event on a key of its own, and has each
   event under its first day, with an arrow on a later day that has nothing else. Swipe for
-  another week, tap a day to open it.
-- **Keys beside the knob.** Each has a lamp that is lit while what it names is showing.
-  **weekend** hides Saturday and Sunday from the week, and then counts what is on them. The
-  key with a calendar's name shows or hides that one. Hold it for all of them; it then takes
-  the name of the last one you switched.
+  another week, tap a day to open it. Rest a finger on the dials, or
+  slide it over them, and the event under it says its name and time. The **weekend** key under
+  **week** hides Saturday and Sunday, and then counts what is on them.
+- **A key for calendars** beside the knob, with a lamp that is lit while the one it names is
+  showing. Tap to show or hide it. Hold it for all of them; it then takes the name of the last
+  one you switched.
 - **Scroll to change focus.** Days grow as they reach the top. Tap the month to pick a date.
   The lamp beside the date on the knob is lit when you're on today.
 - **Times you can scan.** Hour large, minutes small, and no minutes on the hour. In a

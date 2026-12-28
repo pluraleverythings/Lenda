@@ -32,6 +32,25 @@ final class WeekTests: XCTestCase {
                        Array(repeating: 0.5, count: 7))
     }
 
+    /// Two days of 40 with 10 between them, 10 from the edge; 08:00 to 20:00 is 120 high.
+    func testAFingerFindsTheEventOnTop_andNearMisses() {
+        let week = week([event("Long", at(0, 9), at(0, 13)), event("Over it", at(0, 11), at(0, 12)),
+                         event("Trip", at(2, 0), at(4, 0), allDay: true)])
+        let shape = WeekShape(week: week, left: 10, track: 40, gap: 10)
+        let top = shape.barsHeight
+        func title(_ x: CGFloat, _ y: CGFloat) -> String? { shape.event(at: CGPoint(x: x, y: y), height: top + 120)?.event.title }
+        XCTAssertEqual(title(30, top + 15), "Long")
+        XCTAssertEqual(title(40, top + 35), "Over it")
+        XCTAssertEqual(title(12, top + 35), "Long")
+        XCTAssertEqual(title(30, top + 55), "Long")
+        XCTAssertNil(title(30, top + 90))
+        XCTAssertEqual(title(170, 1), "Trip")
+        XCTAssertNil(title(30, 1))
+        XCTAssertEqual(shape.day(at: CGPoint(x: 0, y: 0))?.date, at(0, 0))
+        XCTAssertEqual(shape.day(at: CGPoint(x: 80, y: 0))?.date, at(1, 0))
+        XCTAssertEqual(shape.day(at: CGPoint(x: 999, y: 0))?.date, at(6, 0))
+    }
+
     func testANightThatRunsOnDoesntStretchTheScale() {
         XCTAssertEqual(week([event("Party", at(3, 21), at(4, 2))]).hours, 8...24)
         XCTAssertEqual(week([event("Night shift", at(3, 22), at(4, 9))]).hours, 0...24)

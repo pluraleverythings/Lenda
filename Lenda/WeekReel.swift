@@ -114,34 +114,31 @@ private struct WeekPage: View {
 
     /// Only for the eye and the finger: the text below says the same.
     private func dials(_ week: Week, track: CGFloat, now: Date) -> some View {
-        VStack(spacing: 6) {
-            columns(week, track: track) { day in head(day) }
-            if let last = week.spans.map(\.line).max() {
-                // Many get thinner, so that they don't push the dials down.
-                let lineHeight = min(4.5, 36 / CGFloat(last + 1))
-                Canvas { context, _ in
-                    for span in week.spans {
-                        func x(_ column: Int) -> CGFloat { DayDial.lettering + CGFloat(column) * (track + Self.gap) }
-                        let bar = CGRect(x: x(span.columns.lowerBound), y: CGFloat(span.line) * lineHeight,
-                                         width: x(span.columns.upperBound) + track - x(span.columns.lowerBound), height: lineHeight * 2 / 3)
-                        context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(span.event.color.opacity(span.event.end <= now ? 0.5 : 1)))
+        let shape = WeekShape(week: week, left: DayDial.lettering, track: track, gap: Self.gap)
+        return VStack(spacing: 6) {
+            columns(week, track: track) { day in
+                Button { open(day) } label: { head(day).frame(maxWidth: .infinity).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+            }
+            VStack(spacing: 0) {
+                if !week.spans.isEmpty {
+                    Canvas { context, _ in
+                        for (event, bar) in shape.bars {
+                            context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(event.color.opacity(event.end <= now ? 0.5 : 1)))
+                        }
+                    }
+                    .frame(height: shape.barsHeight)
+                }
+                HStack(spacing: 0) {
+                    ForEach(week.days) { day in
+                        let gutter = day.id == week.days.first?.id ? DayDial.lettering : Self.gap
+                        DayDial(day: day, strip: week.strip(for: day), calendar: store.calendar, now: now,
+                                outline: store.outline.flatMap { $0.start < day.interval.end && $0.end > day.interval.start ? $0 : nil },
+                                width: gutter + track, gutter: gutter)
                     }
                 }
-                .frame(height: CGFloat(last + 1) * lineHeight)
             }
-            HStack(spacing: 0) {
-                ForEach(week.days) { day in
-                    let gutter = day.id == week.days.first?.id ? DayDial.lettering : Self.gap
-                    DayDial(day: day, strip: week.strip(for: day), calendar: store.calendar, now: now,
-                            outline: store.outline.flatMap { $0.start < day.interval.end && $0.end > day.interval.start ? $0 : nil },
-                            width: gutter + track, gutter: gutter)
-                }
-            }
-        }
-        .overlay {
-            columns(week, track: track) { day in
-                Button { open(day) } label: { Color.clear.contentShape(Rectangle()) }
-            }
+            .overlay { EventFinder(shape: shape, open: open) }
         }
         .accessibilityHidden(true)
     }
@@ -165,6 +162,138 @@ private struct WeekPage: View {
         .lineLimit(1)
         .minimumScaleFactor(0.6)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+}
+
+/// Where everything is on a week's dials, for drawing it and for finding it under a finger.
+struct WeekShape {
+    let week: Week
+    /// Room before the first track.
+    let left: CGFloat
+    let track: CGFloat
+    let gap: CGFloat
+
+    /// Many whole-day events get thinner, so that they don't push the dials down.
+    private var lineHeight: CGFloat { min(4.5, 36 / CGFloat(lines)) }
+    private var lines: Int { (week.spans.map(\.line).max() ?? -1) + 1 }
+    /// With the space under them.
+    var barsHeight: CGFloat { week.spans.isEmpty ? 0 : CGFloat(lines) * lineHeight + 6 }
+
+    private func x(_ column: Int) -> CGFloat { left + CGFloat(column) * (track + gap) }
+
+    var bars: [(event: DayEvent, bar: CGRect)] {
+        week.spans.map { span in
+            let start = x(span.columns.lowerBound)
+            return (span.event, CGRect(x: start, y: CGFloat(span.line) * lineHeight,
+                                       width: x(span.columns.upperBound) + track - start, height: lineHeight * 2 / 3))
+        }
+    }
+
+    /// The day in the column at or nearest to a point.
+    func day(at point: CGPoint) -> DayBucket? {
+        guard !week.days.isEmpty else { return nil }
+        return week.days[min(max(0, Int((point.x - left + gap / 2) / (track + gap))), week.days.count - 1)]
+    }
+
+    /// The event under a finger, or a near miss: a short one is thinner than a finger can aim.
+    func event(at point: CGPoint, height: CGFloat) -> (event: DayEvent, frame: CGRect)? {
+        var frames = bars.map { (event: $0.event, frame: $0.bar) }
+        for (column, day) in week.days.enumerated() {
+            let dial = CGRect(x: x(column), y: barsHeight, width: track, height: height - barsHeight)
+            frames += DayDial.bands(of: day, on: week.strip(for: day), in: dial).map { ($0.event, $0.band) }
+        }
+        func distance(_ frame: CGRect) -> CGFloat {
+            hypot(max(frame.minX - point.x, 0, point.x - frame.maxX), max(frame.minY - point.y, 0, point.y - frame.maxY))
+        }
+        // The last of the nearest is the one on top.
+        return frames.reversed().min { distance($0.frame) < distance($1.frame) }.flatMap { distance($0.frame) <= 8 ? $0 : nil }
+    }
+}
+
+/// Names the event under a finger that rests on the dials or slides over them. A tap opens the day.
+private struct EventFinder: View {
+    let shape: WeekShape
+    let open: (DayBucket) -> Void
+
+    @State private var finger: CGPoint?
+
+    var body: some View {
+        GeometryReader { proxy in
+            let found = finger.flatMap { shape.event(at: $0, height: proxy.size.height) }
+            TouchReader(tapped: { if let day = shape.day(at: $0) { open(day) } }, held: { finger = $0 })
+                .overlay(alignment: .topLeading) {
+                    if let found {
+                        RoundedRectangle(cornerRadius: 2).stroke(DR.ink, lineWidth: 2)
+                            .frame(width: found.frame.width, height: found.frame.height)
+                            .offset(x: found.frame.minX, y: found.frame.minY)
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    if let found, let finger {
+                        EventTip(event: found.event)
+                            // Above the finger that would cover it, but not off the page.
+                            .visualEffect { tip, own in
+                                tip.offset(x: min(max(0, finger.x - own.size.width / 2), proxy.size.width - own.size.width),
+                                           y: max(-44, min(found.frame.minY, finger.y - 28) - own.size.height - 8))
+                            }
+                            .allowsHitTesting(false)
+                    }
+                }
+            .sensoryFeedback(.selection, trigger: found?.event.id) { $1 != nil }
+        }
+    }
+}
+
+private struct EventTip: View {
+    let event: DayEvent
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Capsule().fill(event.color).frame(width: 4)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(event.title).font(DR.type(.subheadline, .bold)).foregroundStyle(DR.ink).lineLimit(2)
+                Text(event.spanText).font(DR.type(.caption)).foregroundStyle(DR.inkSecondary).lineLimit(1)
+            }
+        }
+        .dynamicTypeSize(...DR.largestLabel)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background { RoundedRectangle(cornerRadius: 10).fill(DR.key).shadow(color: .black.opacity(0.3), radius: 5, y: 1) }
+    }
+}
+
+/// UIKit's recognisers, because they settle with the pager's which one a touch is for: a
+/// swipe turns the page, and once a finger has rested the page stays.
+private struct TouchReader: UIViewRepresentable {
+    let tapped: (CGPoint) -> Void
+    /// Where the finger is, and nil when it lifts.
+    let held: (CGPoint?) -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
+        let hold = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.hold))
+        hold.minimumPressDuration = 0.15
+        hold.allowableMovement = .greatestFiniteMagnitude    // up or down at once is a hold too
+        view.addGestureRecognizer(hold)
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) { context.coordinator.reader = self }
+    func makeCoordinator() -> Coordinator { Coordinator(reader: self) }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var reader: TouchReader
+        init(reader: TouchReader) { self.reader = reader }
+
+        @objc func tap(_ tap: UITapGestureRecognizer) { reader.tapped(tap.location(in: tap.view)) }
+
+        @objc func hold(_ hold: UILongPressGestureRecognizer) {
+            let isDown = hold.state == .began || hold.state == .changed
+            reader.held(isDown ? hold.location(in: hold.view) : nil)
+        }
     }
 }
 

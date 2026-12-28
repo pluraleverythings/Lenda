@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A day as an upright scale, hours running down: events as bands across it,
-/// free time left grey, and an orange needle at now.
+/// free time left grey with a line at each hour, and an orange needle at now.
 struct DayDial: View {
     let day: DayBucket
     let strip: DayStrip
@@ -29,17 +29,20 @@ struct DayDial: View {
             dial.clip(to: Path(roundedRect: track, cornerRadius: 1 + 4 * CGFloat(size)))
             dial.fill(Path(track), with: .color(DR.rule))
 
-            for row in EventRow.rows(for: day.timedEvents) {
-                // Overlaps step aside, like the badges they belong to.
-                let step = CGFloat(min(row.level, 3)) * trackWidth / 4
-                // Kept in view when it is a moment at the very end.
-                let top = min(y(row.event.start), canvas.height - 2.5), length = y(row.event.end) - top - 1
-                let band = CGRect(x: track.minX + step, y: top, width: trackWidth - step,
-                                  height: max(2.5, length))
-                let isOver = now.map { row.event.end <= $0 } ?? false
+            if size > 0 {
+                // Through to the dial before, if there is one, so that a row of them is one grid.
+                let left = gutter < Self.lettering ? 0 : track.minX
+                for hour in stride(from: strip.window.start.addingTimeInterval(3600), to: strip.window.end, by: 3600) {
+                    let line = CGRect(x: left, y: y(hour) - 0.5, width: canvas.width - left, height: 1)
+                    context.fill(Path(line), with: .color(DR.inkSecondary.opacity(strip.ticks.contains(hour) ? 0.55 : 0.22).opacity(size)))
+                }
+            }
+
+            for (event, band) in Self.bands(of: day, on: strip, in: track) {
+                let isOver = now.map { event.end <= $0 } ?? false
                 // A light edge sets bands off from the scale and from each other.
                 dial.fill(Path(band.insetBy(dx: -CGFloat(size), dy: -CGFloat(size))), with: .color(DR.key))
-                dial.fill(Path(band), with: .color(row.event.color.opacity(isOver ? 0.5 : 1)))
+                dial.fill(Path(band), with: .color(event.color.opacity(isOver ? 0.5 : 1)))
             }
 
             guard size > 0 else { return }
@@ -68,5 +71,17 @@ struct DayDial: View {
         }
         .frame(width: width)
         .accessibilityHidden(true)
+    }
+
+    /// Where the day's events go on a track, the ones on top last.
+    static func bands(of day: DayBucket, on strip: DayStrip, in track: CGRect) -> [(event: DayEvent, band: CGRect)] {
+        EventRow.rows(for: day.timedEvents).map { row in
+            // Overlaps step aside, like the badges they belong to.
+            let step = CGFloat(min(row.level, 3)) * track.width / 4
+            // Kept in view when it is a moment at the very end.
+            let top = min(CGFloat(strip.fraction(row.event.start)) * track.height, track.height - 2.5)
+            let length = CGFloat(strip.fraction(row.event.end)) * track.height - top - 1
+            return (row.event, CGRect(x: track.minX + step, y: track.minY + top, width: track.width - step, height: max(2.5, length)))
+        }
     }
 }
