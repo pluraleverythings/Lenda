@@ -1,5 +1,5 @@
 import Foundation
-import CoreGraphics
+import UIKit
 
 /// Plain-data event from any calendar provider. Decoupled from EventKit so the rest of
 /// the app — and tests — never import EventKit.
@@ -94,4 +94,11 @@ protocol CalendarSource: AnyObject {
     func add(_ event: NewEvent) throws -> SavedEvent
     /// Removes that one event, or throws and removes nothing.
     func remove(_ saved: SavedEvent) throws
+    /// The provider's own screen for an event, to read all of it, change it or answer it.
+    /// `start` tells the repeats of one event apart. Nil if it isn't there any more.
+    func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController?
+}
+
+extension CalendarSource {
+    func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController? { nil }
 }

@@ -1,4 +1,4 @@
-import CoreGraphics
+import UIKit
 import Foundation
 @testable import Lenda
 
@@ -40,6 +40,13 @@ final class FakeCalendarSource: CalendarSource {
     func remove(_ saved: SavedEvent) throws {
         if let writeError { throw writeError }
         events.removeAll { $0.id == saved.id }
+    }
+
+    private(set) var opened: (id: String, start: Date)?
+
+    func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController? {
+        opened = (id, start)
+        return UIViewController()
     }
 
     func events(from start: Date, to end: Date) -> [SourceEvent] {

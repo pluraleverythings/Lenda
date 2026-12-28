@@ -17,6 +17,8 @@ final class CalendarStore: ObservableObject {
     @Published private(set) var lastAdded: SavedEvent?
     /// The event being written, to be sketched on its day.
     @Published var outline: Outline?
+    /// The event whose own screen is open.
+    @Published private(set) var opened: DayEvent?
     /// Start of the current day. Moves on when the day changes.
     @Published private(set) var today: Date
 
@@ -93,6 +95,20 @@ final class CalendarStore: ObservableObject {
     }
 
     func forgetAdded() { if lastAdded != nil { lastAdded = nil } }
+
+    // MARK: - Opening
+
+    /// It may be changed there, so what was added can't simply be undone any more.
+    func open(_ event: DayEvent) {
+        forgetAdded()
+        opened = event
+    }
+
+    func closeOpened() { opened = nil }
+
+    func screen(for event: DayEvent, close: @escaping () -> Void) -> UIViewController? {
+        source.screen(forEvent: event.sourceID, start: event.start, close: close)
+    }
 
     // MARK: - Days
 

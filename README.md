@@ -41,10 +41,9 @@ what's on.
 - **Always current.** Calendar changes appear by themselves. Cancelled events and
   invitations you declined are left out. So are the "Free" and "Busy" copies from a calendar
   that is shared as availability only, unless a "Busy" is the only sign that you're taken.
-- **Tap an event** for its details, or **a day number** for the day's events and an
-  on-device summary (iOS 26 with Apple Intelligence).
-
-It can add events, but not change or repeat them: use the Calendar app for that.
+- **Tap an event** for its details, and tap those for all of it: notes, people, editing,
+  deleting, and answering an invitation, on the system's own screen. Tap **a day number** for
+  the day's events and an on-device summary (iOS 26 with Apple Intelligence).
 
 ## Look & feel
 
@@ -68,6 +67,7 @@ Lenda/
   DayReel.swift                Lays out the days from that position, plain or large
   WeekReel.swift               The weeks as pages: dials above, text below
   Week.swift                   What a week's page shows: days, scale, spans, each event once
+  EventScreen.swift            The system's screen for one event, in a sheet
   EventComposer.swift          The panel for a new event
   EventDraft.swift             The event being written, from the line, the pickers and the model
   EventReader.swift            Fixed rules that read a day and time out of a line (English)

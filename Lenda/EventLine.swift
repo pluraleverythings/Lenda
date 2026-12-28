@@ -197,7 +197,10 @@ struct EventButton<Label: View>: View {
     let gap: CGFloat
     @ViewBuilder let label: Label
 
+    @EnvironmentObject private var store: CalendarStore
     @State private var showingDetail = false
+    /// The popover was tapped, and the event opens once it is gone.
+    @State private var isOpening = false
 
     var body: some View {
         Button { showingDetail = true } label: {
@@ -208,7 +211,18 @@ struct EventButton<Label: View>: View {
         .accessibilityLabel([event.title, event.timeText(), relation, event.location, event.calendarName]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
-        .popover(isPresented: $showingDetail) { detail }
+        .popover(isPresented: $showingDetail) {
+            detail.onDisappear {
+                guard isOpening else { return }
+                isOpening = false
+                store.open(event)
+            }
+        }
+    }
+
+    private func open() {
+        isOpening = true
+        showingDetail = false
     }
 
     private var detail: some View {
@@ -227,12 +241,29 @@ struct EventButton<Label: View>: View {
                         Text(calendar)
                     }
                 }
+                Button(action: open) {
+                    HStack {
+                        Text("Notes, edit, reply")
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right").imageScale(.small)
+                    }
+                    .fontWeight(.medium).foregroundStyle(DR.accentInk)
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .overlay(alignment: .top) { DR.rule.frame(height: DR.hairline) }
+                .padding(.bottom, -10)
+                .padding(.top, 4)
+                .accessibilityHint("Opens the whole event")
             }
             .font(DR.type(.footnote)).foregroundStyle(DR.inkSecondary)
             .multilineTextAlignment(.leading)
             .padding(16)
             // A set width, or the popover makes room for the text as if it never wrapped.
             .frame(width: 300, alignment: .leading)
+            // Anywhere on it will do; the button says so, and serves VoiceOver.
+            .contentShape(Rectangle())
+            .onTapGesture(perform: open)
         }
         .scrollBounceBehavior(.basedOnSize)
         .presentationCompactAdaptation(.popover)

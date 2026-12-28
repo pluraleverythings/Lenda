@@ -1,5 +1,6 @@
 import Foundation
 import EventKit
+import UIKit
 
 final class EventKitCalendarSource: CalendarSource {
     var onChange: (() -> Void)?
@@ -38,7 +39,7 @@ final class EventKitCalendarSource: CalendarSource {
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
         return store.events(matching: predicate).filter(Self.isHappening).map { ek in
             SourceEvent(
-                id: ek.eventIdentifier ?? ek.calendarItemIdentifier,
+                id: Self.id(of: ek),
                 title: ek.title ?? "(No title)",
                 start: ek.startDate,
                 end: ek.endDate,
@@ -84,6 +85,16 @@ final class EventKitCalendarSource: CalendarSource {
         }
         try store.remove(event, span: .thisEvent, commit: true)
     }
+
+    func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController? {
+        // Looking it up by identifier alone gives the first of a repeating event.
+        let around = store.predicateForEvents(withStart: start - 1, end: start + 1, calendars: store.calendars(for: .event))
+        return store.events(matching: around)
+            .first { Self.id(of: $0) == id && $0.startDate == start }
+            .map { EventScreen(event: $0, close: close) }
+    }
+
+    private static func id(of event: EKEvent) -> String { event.eventIdentifier ?? event.calendarItemIdentifier }
 
     /// Cancelled events and invitations the user declined aren't part of their day.
     private static func isHappening(_ event: EKEvent) -> Bool {

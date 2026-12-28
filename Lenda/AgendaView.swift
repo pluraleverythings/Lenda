@@ -45,7 +45,7 @@ struct AgendaView: View {
                 HStack(spacing: 0) {
                     YearDial(store: store, reel: reel)
                         .zIndex(1)    // its lens lies over the days
-                    DayScroller(reel: reel) { DayReel(store: store, reel: reel) }
+                    DayScroller(reel: reel) { DayReel(store: store, reel: reel).environmentObject(store) }
                 }
                 .ignoresSafeArea(edges: .bottom)
             }
@@ -60,6 +60,10 @@ struct AgendaView: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: draft == nil)
+        // Up here, so that a page redrawn by a sync doesn't take the screen away mid-edit.
+        .sheet(item: Binding { store.opened } set: { if $0 == nil { store.closeOpened() } }) { event in
+            EventSheet(store: store, event: event)
+        }
         // The index, not the date: a new time zone gives the same day another midnight.
         .onChange(of: todayIndex) { old, new in
             // Someone looking at today, or this week, when it rolls over still wants that.
