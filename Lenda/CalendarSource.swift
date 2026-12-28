@@ -88,6 +88,8 @@ enum CalendarWriteError: LocalizedError {
 protocol CalendarSource: AnyObject {
     /// Called on the main thread when events may have changed.
     var onChange: (() -> Void)? { get set }
+    /// Whether asking for access would bring up the system's question.
+    var hasToAsk: Bool { get }
     func requestAccess() async throws -> Bool
     /// Ask the provider to look for new accounts and calendars. May lead to `onChange`.
     func refresh()
@@ -104,5 +106,6 @@ protocol CalendarSource: AnyObject {
 }
 
 extension CalendarSource {
+    var hasToAsk: Bool { false }
     func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController? { nil }
 }

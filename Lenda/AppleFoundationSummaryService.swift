@@ -17,6 +17,8 @@ struct AppleFoundationSummaryService: SummaryService {
     in one sentence.
     """
 
+    static var isAvailable: Bool { SystemLanguageModel.default.isAvailable }
+
     func summarize(day: DayBucket) async throws -> String {
         let model = SystemLanguageModel.default
         guard model.isAvailable else {

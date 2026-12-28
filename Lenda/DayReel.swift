@@ -11,6 +11,7 @@ struct DayReel: View {
 
     var body: some View {
         let first = Int(reel.position.rounded(.down))
+        let today = store.dayIndex(for: store.today)
         let progress = reel.position - Double(first)
         GeometryReader { proxy in
             let last = last(from: first, progress: progress, filling: proxy.size.height)
@@ -20,6 +21,8 @@ struct DayReel: View {
                         DayView(day: day, today: store.today, clock: store.now, calendar: store.calendar,
                                 prominence: prominence(of: index), lead: focus(of: index),
                                 room: reel.track.viewport,
+                                knowledge: store.knowledge,
+                                freeUntil: index == today ? store.freeUntil : nil,
                                 outline: store.outline.flatMap { $0.start < day.interval.end && $0.end > day.interval.start ? $0 : nil })
                             .equatable()
                             .background {
@@ -98,6 +101,9 @@ private struct DayView: View, Equatable {
     let lead: Double
     /// Height of the screen it should fit on.
     let room: CGFloat
+    let knowledge: Knowledge
+    /// Set on today, for once nothing is left on it.
+    let freeUntil: String?
     let outline: Outline?
 
     @State private var showingSummary = false
@@ -106,20 +112,21 @@ private struct DayView: View, Equatable {
     nonisolated static func == (a: DayView, b: DayView) -> Bool {
         a.day == b.day && a.today == b.today && a.calendar == b.calendar
             && a.prominence == b.prominence && a.lead == b.lead && a.room == b.room
-            && a.outline == b.outline
+            && a.outline == b.outline && a.knowledge == b.knowledge && a.freeUntil == b.freeUntil
     }
 
     var body: some View {
         Blend(amount: prominence) {
             if prominence < 1 {
-                PlainDay(day: day, today: today, calendar: calendar) { showingSummary = true }
+                PlainDay(day: day, today: today, now: day.date == today ? clock() : today, calendar: calendar, knowledge: knowledge) { showingSummary = true }
                     // The two fades overlap, so there is no moment with nothing to read.
                     .opacity(1.25 - prominence * 2.5)
                     .accessibilityHidden(prominence > 0.5)
             }
             if prominence > 0 {
                 FeaturedDay(day: day, today: today, clock: clock, calendar: calendar,
-                            prominence: prominence, lead: lead, room: room, outline: outline) { showingSummary = true }
+                            prominence: prominence, lead: lead, room: room, knowledge: knowledge, freeUntil: freeUntil,
+                            outline: outline) { showingSummary = true }
                     .opacity(prominence * 2)
                     .accessibilityHidden(prominence <= 0.5)
             }
@@ -155,7 +162,9 @@ struct Blend: Layout {
 private struct PlainDay: View {
     let day: DayBucket
     let today: Date
+    let now: Date
     let calendar: Calendar
+    let knowledge: Knowledge
     let showSummary: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -164,7 +173,7 @@ private struct PlainDay: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Columns.gap) {
-            DayDial(day: day, strip: DayStrip(day: day, calendar: calendar), calendar: calendar, now: today, size: 0)
+            DayDial(day: day, strip: DayStrip(day: day, calendar: calendar), calendar: calendar, now: now, size: 0)
                 .overlay(alignment: .topLeading) { if !typeSize.isAccessibilitySize { date } }
             VStack(alignment: .leading, spacing: 4) {
                 if typeSize.isAccessibilitySize { date }
@@ -178,7 +187,7 @@ private struct PlainDay: View {
                             TimeBadge(event: event, size: .plain, hangsArrow: true).frame(minWidth: timeWidth, alignment: .leading)
                             Text(event.title).font(DR.type(.footnote))
                         }
-                        .foregroundStyle(day.date < today ? DR.inkSecondary : DR.ink)
+                        .foregroundStyle(event.end <= now ? DR.inkSecondary : DR.ink)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -207,7 +216,7 @@ private struct PlainDay: View {
             .contentShape(Rectangle().inset(by: -8))
         }
         .buttonStyle(.plain)
-        .dayLabel(day, today: today)
+        .dayLabel(day, today: today, knowledge: knowledge)
     }
 }
 
@@ -221,7 +230,7 @@ private enum Columns {
 
 /// A day drawn large: its hours on a dial, and a line from each band to its event
 /// and from the hand to the now marker.
-private struct FeaturedDay: View {
+struct FeaturedDay: View {
     let day: DayBucket
     let today: Date
     let clock: () -> Date
@@ -229,15 +238,16 @@ private struct FeaturedDay: View {
     let prominence: Double
     let lead: Double
     let room: CGFloat
+    let knowledge: Knowledge
+    let freeUntil: String?
     let outline: Outline?
+    var minHeight: CGFloat = 170
     let showSummary: () -> Void
 
     /// Whether the day fits on the screen with a second line under each title.
     @State private var fitsDetails = false
     /// A little more than such a line takes, so that showing them can't undo the decision.
     @ScaledMetric(relativeTo: .caption) private var detailHeight: CGFloat = 16
-    @ScaledMetric(relativeTo: .largeTitle) private var numeral: CGFloat = 64
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var detailAmount: Double { fitsDetails ? lead : 0 }
     private var isToday: Bool { day.date == today }
@@ -251,14 +261,15 @@ private struct FeaturedDay: View {
             VStack(alignment: .leading, spacing: 10) {
                 Button(action: showSummary) { heading(now) }
                     .buttonStyle(.plain)
-                    .dayLabel(day, today: today, status: isToday ? upNext(now).map { "\($0.when), \($0.event.title)" } : nil)
+                    .dayLabel(day, today: today, knowledge: knowledge, status: isToday ? upNext(now).map { "\($0.when), \($0.event.title)" } ?? freeUntil.map { "Free \($0)" } : nil)
                 if !day.allDayEvents.isEmpty {
                     WholeDayBadges(events: day.allDayEvents, size: .featured) { _ in day.date < today }
                 }
                 HStack(alignment: .top, spacing: Columns.gap) {
                     DayDial(day: day, strip: strip, calendar: calendar, now: now, outline: outline, size: prominence)
-                    VStack(alignment: .leading, spacing: BadgeSize.featured.lineSpacing) { events(rows, now) }
-                        .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
+                    // With nothing left today, now lies level with the hand.
+                    EventColumn(spacing: BadgeSize.featured.lineSpacing, minHeight: minHeight,
+                                level: isToday && !day.timedEvents.contains { $0.start > now } ? strip.fraction(now) : nil) { events(rows, now) }
                 }
                 .backgroundPreferenceValue(BadgeAnchors.self) { anchors in
                     GeometryReader { proxy in
@@ -284,9 +295,18 @@ private struct FeaturedDay: View {
                 .overlayPreferenceValue(BadgeAnchors.self) { anchors in
                     if isToday {
                         GeometryReader { proxy in
-                            NowHand(place: strip.fraction(now), track: DayDial.track(prominence),
+                            NowHand(now: now, place: strip.fraction, track: DayDial.track(prominence),
                                     marker: anchors[NowMarker.anchorID].map { CGPoint(x: proxy[$0].x - 3, y: proxy[$0].y) })
                         }
+                    }
+                }
+                .overlay {
+                    EventFinder(width: DayDial.width) { finger, height in
+                        let track = DayDial.track(1)
+                        let shape = DialShape(day: day, strip: strip, frame: CGRect(x: track.lowerBound, y: 0, width: track.upperBound - track.lowerBound, height: height))
+                        // Up and down is all that counts, also once the finger has strayed.
+                        let point = CGPoint(x: min(max(finger.x, track.lowerBound), track.upperBound - 1), y: finger.y)
+                        return Found.nearest(to: point, in: shape.events) ?? (knowledge == .all ? shape.freeTime(at: point, now: now) : nil)
                     }
                 }
             }
@@ -309,14 +329,8 @@ private struct FeaturedDay: View {
         let relative = isToday ? String(localized: "Today")
             : calendar.date(byAdding: .day, value: 1, to: today) == day.date ? String(localized: "Tomorrow") : nil
         return HStack(alignment: .center, spacing: 10) {
-            DR.numeral(day.date, numeral)
+            LargeDate(date: day.date, growth: prominence)
                 .foregroundStyle(isToday ? DR.accentInk : day.date < today ? DR.inkSecondary : DR.ink)
-                .fixedSize()
-                // Out of the small date and into it again, under the finger.
-                .scaleEffect(reduceMotion ? 1 : 0.35 + 0.65 * prominence, anchor: .topLeading)
-                // Its own height is mostly air, and its stem starts a little way in.
-                .frame(height: numeral * 0.8)
-                .offset(x: numeral * -0.03)
                 .frame(minWidth: DayDial.width, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
                 Text(relative ?? weekday).font(DR.type(.title)).foregroundStyle(DR.ink)
@@ -328,6 +342,11 @@ private struct FeaturedDay: View {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(next.when).font(DR.type(.headline, .medium)).foregroundStyle(DR.ink)
                     Text(next.event.title).font(DR.type(.caption)).foregroundStyle(DR.inkSecondary).lineLimit(1)
+                }
+            } else if let freeUntil {
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text("free").font(DR.type(.headline, .medium)).foregroundStyle(DR.ink)
+                    Text(freeUntil).font(DR.type(.caption)).foregroundStyle(DR.inkSecondary).lineLimit(1)
                 }
             }
         }
@@ -343,10 +362,10 @@ private struct FeaturedDay: View {
             if row.id == next { NowMarker(now: now, row: row) }
             EventLine(row: row, now: now, detailAmount: detailAmount)
         }
-        if isToday && next == nil { NowMarker(now: now) }
-        if day.events.isEmpty {
-            Text("Nothing on").font(DR.type(.subheadline)).foregroundStyle(DR.inkSecondary)
+        if day.events.isEmpty, freeUntil == nil, day.date >= today, let note = knowledge.note {
+            Text(note).font(DR.type(.subheadline)).foregroundStyle(DR.inkSecondary)
         }
+        if isToday && next == nil { NowMarker(now: now) }
     }
 
     private func upNext(_ now: Date) -> (when: String, event: DayEvent)? {
@@ -359,13 +378,61 @@ private struct FeaturedDay: View {
     }
 }
 
+/// Scaled in here, so that it heeds the limit set around it.
+private struct LargeDate: View {
+    let date: Date
+    /// From the small date (0) to its full size (1).
+    let growth: Double
+
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 64
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        DR.numeral(date, size)
+            .fixedSize()
+            // Out of the small date and into it again, under the finger.
+            .scaleEffect(reduceMotion ? 1 : 0.35 + 0.65 * growth, anchor: .topLeading)
+            // Its own height is mostly air, and its stem starts a little way in.
+            .frame(height: size * 0.8)
+            .offset(x: size * -0.03)
+    }
+}
+
+/// The events below each other, and the last of them, if asked, no higher than a place on the dial.
+private struct EventColumn: Layout {
+    let spacing: CGFloat
+    let minHeight: CGFloat
+    /// From 0 to 1.
+    let level: Double?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let heights = heights(of: subviews, width: proposal.width)
+        return CGSize(width: proposal.width ?? 0, height: max(minHeight, heights.reduce(0, +) + spacing * CGFloat(max(0, heights.count - 1))))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (index, height) in heights(of: subviews, width: bounds.width).enumerated() {
+            if let level, index == subviews.count - 1 {
+                y = max(y, min(bounds.minY + CGFloat(level) * bounds.height - height / 2, bounds.maxY - height))
+            }
+            subviews[index].place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: nil))
+            y += height + spacing
+        }
+    }
+
+    private func heights(of subviews: Subviews, width: CGFloat?) -> [CGFloat] {
+        subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+    }
+}
+
 private extension View {
     /// Spoken label for the button that stands for a whole day.
-    func dayLabel(_ day: DayBucket, today: Date, status: String? = nil) -> some View {
+    func dayLabel(_ day: DayBucket, today: Date, knowledge: Knowledge, status: String? = nil) -> some View {
         accessibilityElement(children: .ignore)
             .accessibilityAddTraits([.isHeader, .isButton])
             .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
-            .accessibilityValue([day.date == today ? "Today" : nil, status, day.events.isEmpty ? "No events" : nil]
+            .accessibilityValue([day.date == today ? "Today" : nil, status, day.events.isEmpty ? knowledge.spoken : nil]
                 .compactMap { $0 }.joined(separator: ", "))
             .accessibilityHint("Opens the day summary")
     }

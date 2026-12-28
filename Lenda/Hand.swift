@@ -14,15 +14,47 @@ enum Hand {
     }
 }
 
-/// The hand on a day's dial, at now. In a view of its own, because it alone moves.
-struct NowHand: View, Animatable {
-    /// How far down the dial, from 0 to 1.
-    var place: Double
-    /// From its left edge to its right one.
+/// The hand on a day's dial, at now. When the app is opened again it travels there from where
+/// it was last seen, over the part of the day that has gone by since.
+struct NowHand: View {
+    let now: Date
+    /// How far down the dial a time is, from 0 to 1.
+    let place: (Date) -> Double
     let track: ClosedRange<CGFloat>
     var width: CGFloat = 5
     /// Where to carry on to, if anywhere.
     var marker: CGPoint?
+
+    @EnvironmentObject private var store: CalendarStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var lag = 0.0
+
+    var body: some View {
+        MovingHand(place: place(now) + lag, track: track, width: width, marker: marker)
+            .onChange(of: store.lastLook, initial: true) { _, last in
+                guard let last, !reduceMotion else { return }
+                let way = place(last) - place(now)
+                lag = way
+                Task {
+                    try? await Task.sleep(for: .milliseconds(250))    // drawn there first
+                    withAnimation(.spring(duration: 0.7, bounce: 0.15)) { lag = 0 } completion: {
+                        if abs(way) > 0.03 { UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.7) }
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// In a view of its own, so that nothing else is drawn again on the way.
+private struct MovingHand: View, Animatable {
+    /// How far down the dial, from 0 to 1.
+    var place: Double
+    /// From its left edge to its right one.
+    let track: ClosedRange<CGFloat>
+    let width: CGFloat
+    let marker: CGPoint?
 
     var animatableData: Double {
         get { place }
@@ -48,7 +80,5 @@ struct NowHand: View, Animatable {
             dial.stroke(blade, with: .color(DR.key), lineWidth: 2)
             context.fill(blade, with: .color(DR.accent))
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

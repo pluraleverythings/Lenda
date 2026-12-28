@@ -46,7 +46,7 @@ struct AgendaView: View {
             header
             // Both stay, one of them out of sight: building either takes long enough to feel.
             ZStack {
-                DayScroller(reel: reel, isShown: !showsWeek) { DayReel(store: store, reel: reel).environmentObject(store) }
+                DayScroller(reel: reel, isShown: !showsWeek) { DayReel(store: store, reel: reel).environmentObject(store) }    // it is hosted apart
                     .ignoresSafeArea(edges: .bottom)
                     .shown(!showsWeek)
                 if let week = showsWeek ? topWeek : restingWeek {
@@ -58,6 +58,7 @@ struct AgendaView: View {
                     })
                     .equatable()    // or it is worked out again for every step of a scroll
                     .environment(\.isInSight, weekIsInSight)
+                    .environmentObject(store)
                     .shown(showsWeek)
                 }
             }
@@ -85,6 +86,11 @@ struct AgendaView: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: draft == nil)
+        .accessibilityHidden(showsSettings)
+        // The page stays bright beside its settings, but only to look at. A tap on it closes them.
+        .overlay {
+            if showsSettings { Color.clear.contentShape(Rectangle()).onTapGesture { showsSettings = false }.accessibilityHidden(true).ignoresSafeArea() }
+        }
         // Up here, so that a page redrawn by a sync doesn't take the screen away mid-edit.
         .sheet(item: Binding { store.opened } set: { if $0 == nil { store.closeOpened() } }) { event in
             EventSheet(store: store, event: event)
@@ -206,6 +212,7 @@ struct AgendaView: View {
 
     private func compose(speaking: Bool = false) {
         guard draft == nil else { return }
+        reel.finishRun()
         store.forgetAdded()
         undoProblem = nil
         // A week marks no other day as the one in focus.
@@ -224,7 +231,7 @@ struct AgendaView: View {
         let day = store.dayIndex(for: draft.slot.start)
         guard day != turnedTo else { return }
         turnedTo = day
-        if day != reel.topDay, !reel.isHeld { show(draft.slot.start) }
+        if day != reel.topDay, !reel.isHeld || reel.isRunning { show(draft.slot.start) }
     }
 
     // MARK: - Header
@@ -232,6 +239,7 @@ struct AgendaView: View {
     private var header: some View {
         HStack {
             Button {
+                reel.finishRun()
                 pickedDate = store.date(at: reel.topDay)
                 pickingDate = true
             } label: {
@@ -269,8 +277,9 @@ struct AgendaView: View {
         if store.calendar.isDate(first, equalTo: last, toGranularity: .month) {
             return last.formatted(withYear ? .dateTime.month(short ? .abbreviated : .wide).year() : .dateTime.month(.abbreviated))
         }
-        let format = Date.IntervalFormatStyle().month(.abbreviated)
-        return (withYear ? format.year() : format).format(first..<last)
+        // Put together by hand, because an interval across two years names them, asked to or not.
+        if !withYear { return [first, last].map { $0.formatted(.dateTime.month(.abbreviated)) }.joined(separator: "–") }
+        return Date.IntervalFormatStyle().month(.abbreviated).year().format(first..<last)
     }
 
     private var shownDays: [DayBucket] {
@@ -364,7 +373,7 @@ struct AgendaView: View {
         let target = store.dayIndex(for: date)
         // Rolling past hundreds of days is slow and shows nothing useful.
         // Only the weeks next to this one are there to slide past.
-        let isNear = !reduceMotion && (showsWeek ? abs(store.weekIndex(for: date) - topWeek) <= 1 : abs(target - reel.dialDay) <= 14)
+        let isNear = !reduceMotion && !reel.isRunning && (showsWeek ? abs(store.weekIndex(for: date) - topWeek) <= 1 : abs(target - reel.topDay) <= 14)
         if isNear || reduceMotion {
             withAnimation(showsWeek && isNear ? .snappy : nil) { reel.move(to: Double(target), animated: isNear && !showsWeek) }
         } else {
@@ -516,7 +525,7 @@ extension EnvironmentValues {
 
 /// Gives a little when pressed. Unlike `.plain` it doesn't fade when disabled, which would
 /// put out the lamp just when it should be lit.
-private struct KeyStyle: ButtonStyle {
+struct KeyStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(configuration.isPressed ? 0.94 : 1).pressed(configuration.isPressed)
     }

@@ -51,7 +51,6 @@ private struct WeekPage: View {
     @Environment(\.locale) private var locale
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .title3) private var numeral: CGFloat = 24
 
     private static let padding = DR.horizontalPadding
     /// Between two dials, where the hand's tip fits.
@@ -90,7 +89,7 @@ private struct WeekPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(zip(week.days, week.entries)), id: \.0.id) { day, events in
-                        WrittenDay(day: day, events: events, next: week.next, today: store.today, now: now) { open(day) }
+                        WrittenDay(day: day, events: events, next: week.next, knowledge: store.knowledge, today: store.today, now: now) { open(day) }
                     }
                 }
                 .padding(.horizontal, Self.padding)
@@ -138,13 +137,17 @@ private struct WeekPage: View {
                                 width: gutter + track, gutter: gutter)
                             .overlay {
                                 if day.date == store.today {
-                                    NowHand(place: week.strip(for: day).fraction(now), track: gutter...gutter + track, width: 4)
+                                    NowHand(now: now, place: week.strip(for: day).fraction, track: gutter...gutter + track, width: 4)
                                 }
                             }
                     }
                 }
             }
-            .overlay { EventFinder(shape: shape, open: open) }
+            .overlay {
+                EventFinder(tapped: { if let day = shape.day(at: $0) { open(day) } }) {
+                    shape.find($0, height: $1, now: now, knowledge: store.knowledge)
+                }
+            }
         }
         .background {
             columns(week, track: track) { day in
@@ -170,13 +173,20 @@ private struct WeekPage: View {
         return VStack(spacing: 0) {
             Text(day.date.formatted(.dateTime.weekday(.abbreviated)).lowercased())
                 .font(DR.type(.caption)).foregroundStyle(DR.inkSecondary)
-            DR.numeral(day.date, numeral)
+            ScaledDate(date: day.date)
                 .foregroundStyle(isToday ? DR.accentInk : isPast ? DR.inkSecondary : DR.ink)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
+}
+
+/// Scaled in here, so that it heeds the limit set around it.
+private struct ScaledDate: View {
+    let date: Date
+    @ScaledMetric(relativeTo: .title3) private var size: CGFloat = 24
+    var body: some View { DR.numeral(date, size) }
 }
 
 /// Where everything is on a week's dials, for drawing it and for finding it under a finger.
@@ -209,64 +219,122 @@ struct WeekShape {
         return week.days[min(max(0, Int((point.x - left + gap / 2) / (track + gap))), week.days.count - 1)]
     }
 
-    /// The event under a finger, or a near miss: a short one is thinner than a finger can aim.
-    func event(at point: CGPoint, height: CGFloat) -> (event: DayEvent, frame: CGRect)? {
-        var frames = bars.map { (event: $0.event, frame: $0.bar) }
-        for (column, day) in week.days.enumerated() {
-            let dial = CGRect(x: x(column), y: barsHeight, width: track, height: height - barsHeight)
-            frames += DayDial.bands(of: day, on: week.strip(for: day), in: dial).map { ($0.event, $0.band) }
+    private func dial(_ column: Int, height: CGFloat) -> DialShape {
+        let day = week.days[column]
+        return DialShape(day: day, strip: week.strip(for: day),
+                         frame: CGRect(x: x(column), y: barsHeight, width: track, height: height - barsHeight))
+    }
+
+    /// What is under a finger: an event, or else free time.
+    func find(_ point: CGPoint, height: CGFloat, now: Date, knowledge: Knowledge) -> Found? {
+        let dials = week.days.indices.map { dial($0, height: height) }
+        if let event = Found.nearest(to: point, in: bars.map { .event($0.event, $0.bar) } + dials.flatMap(\.events)) { return event }
+        guard knowledge == .all, let day = day(at: point) else { return nil }
+        return dials.first { $0.day.id == day.id }?.freeTime(at: point, now: now)
+    }
+}
+
+/// One dial of them, or the only one.
+struct DialShape {
+    let day: DayBucket
+    let strip: DayStrip
+    let frame: CGRect
+
+    var events: [Found] { DayDial.bands(of: day, on: strip, in: frame).map { .event($0.event, $0.band) } }
+
+    func freeTime(at point: CGPoint, now: Date) -> Found? {
+        guard frame.minY...frame.maxY ~= point.y else { return nil }
+        let date = strip.window.start + Double((point.y - frame.minY) / frame.height) * strip.window.duration
+        guard let free = FreeTime(around: date, in: day, now: now) else { return nil }
+        let top = CGFloat(strip.fraction(free.start)) * frame.height, bottom = CGFloat(strip.fraction(free.end)) * frame.height
+        return .free(free, CGRect(x: frame.minX, y: frame.minY + top, width: frame.width, height: bottom - top))
+    }
+}
+
+/// What a finger on a dial can be over.
+enum Found {
+    case event(DayEvent, CGRect)
+    case free(FreeTime, CGRect)
+
+    var frame: CGRect {
+        switch self { case .event(_, let frame), .free(_, let frame): frame }
+    }
+
+    var event: DayEvent? { if case .event(let event, _) = self { event } else { nil } }
+
+    /// Tells one from another, for the click between them.
+    var id: String {
+        switch self {
+        case .event(let event, _): event.id
+        case .free(let free, _): "\(free.end)"    // the start of today's moves with now
         }
+    }
+
+    /// Or a near miss: a short event is thinner than a finger can aim.
+    static func nearest(to point: CGPoint, in all: [Found]) -> Found? {
         func distance(_ frame: CGRect) -> CGFloat {
             hypot(max(frame.minX - point.x, 0, point.x - frame.maxX), max(frame.minY - point.y, 0, point.y - frame.maxY))
         }
         // The last of the nearest is the one on top.
-        return frames.reversed().min { distance($0.frame) < distance($1.frame) }.flatMap { distance($0.frame) <= 8 ? $0 : nil }
+        return all.reversed().min { distance($0.frame) < distance($1.frame) }.flatMap { distance($0.frame) <= 8 ? $0 : nil }
     }
 }
 
-/// Names the event under a finger that rests on the dials or slides over them. A tap opens the day.
-private struct EventFinder: View {
-    let shape: WeekShape
-    let open: (DayBucket) -> Void
+/// Names what is under a finger that rests on the dials or slides over them.
+struct EventFinder: View {
+    /// Of the part that feels the finger, from the left. All of it by default.
+    var width: CGFloat?
+    var tapped: (CGPoint) -> Void = { _ in }
+    /// For a point, and the height there is.
+    let find: (CGPoint, CGFloat) -> Found?
 
     @State private var finger: CGPoint?
 
     var body: some View {
         GeometryReader { proxy in
-            let found = finger.flatMap { shape.event(at: $0, height: proxy.size.height) }
-            TouchReader(tapped: { if let day = shape.day(at: $0) { open(day) } }, held: { finger = $0 })
+            let found = finger.flatMap { find($0, proxy.size.height) }
+            TouchReader(tapped: tapped, held: { finger = $0 })
+                .frame(width: width)
                 .overlay(alignment: .topLeading) {
                     if let found {
-                        RoundedRectangle(cornerRadius: 2).stroke(DR.ink, lineWidth: 2)
+                        let isFree = found.event == nil
+                        RoundedRectangle(cornerRadius: 2)
+                            .stroke(isFree ? DR.inkSecondary : DR.ink, style: StrokeStyle(lineWidth: 2, dash: isFree ? [4, 2.5] : []))
                             .frame(width: found.frame.width, height: found.frame.height)
                             .offset(x: found.frame.minX, y: found.frame.minY)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .topLeading) {
                     if let found, let finger {
-                        EventTip(event: found.event)
-                            // Above the finger that would cover it, but not off the page.
+                        // Above the finger that would cover it, but not off the page.
+                        let top = found.event == nil ? finger.y - 28 : min(found.frame.minY, finger.y - 28)
+                        Tip(found: found)
                             .visualEffect { tip, own in
                                 tip.offset(x: min(max(0, finger.x - own.size.width / 2), proxy.size.width - own.size.width),
-                                           y: max(-44, min(found.frame.minY, finger.y - 28) - own.size.height - 8))
+                                           y: max(-44, top - own.size.height - 8))
                             }
                             .allowsHitTesting(false)
                     }
                 }
-            .sensoryFeedback(.selection, trigger: found?.event.id) { $1 != nil }
+                .sensoryFeedback(trigger: found?.id) { _, new in
+                    new == nil ? nil : found?.event == nil ? .impact(flexibility: .soft, intensity: 0.5) : .selection
+                }
         }
     }
 }
 
-private struct EventTip: View {
-    let event: DayEvent
+private struct Tip: View {
+    let found: Found
 
     var body: some View {
         HStack(spacing: 8) {
-            Capsule().fill(event.color).frame(width: 4)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(event.title).font(DR.type(.subheadline, .bold)).foregroundStyle(DR.ink).lineLimit(2)
-                Text(event.spanText).font(DR.type(.caption)).foregroundStyle(DR.inkSecondary).lineLimit(1)
+            switch found {
+            case .event(let event, _):
+                Capsule().fill(event.color).frame(width: 4)
+                lines(event.title, event.spanText)
+            case .free(let free, _):
+                lines(free.title, free.detail)
             }
         }
         .dynamicTypeSize(...DR.largestLabel)
@@ -274,6 +342,13 @@ private struct EventTip: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background { RoundedRectangle(cornerRadius: 10).fill(DR.key).shadow(color: .black.opacity(0.3), radius: 5, y: 1) }
+    }
+
+    private func lines(_ title: String, _ detail: String?) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(DR.type(.subheadline, .bold)).foregroundStyle(DR.ink).lineLimit(2)
+            if let detail { Text(detail).font(DR.type(.caption)).foregroundStyle(DR.inkSecondary).lineLimit(1) }
+        }
     }
 }
 
@@ -317,6 +392,7 @@ private struct WrittenDay: View {
     let events: [DayEvent]
     /// What the week is waiting for, which may be on another day.
     let next: DayEvent?
+    let knowledge: Knowledge
     let today: Date
     let now: Date
     let open: () -> Void
@@ -337,7 +413,7 @@ private struct WrittenDay: View {
                     Text(day.date.formatted(.dateTime.day())).fontWeight(.bold)
                         .foregroundStyle(isToday ? DR.accentInk : day.date < today ? DR.inkSecondary : DR.ink)
                     if day.events.isEmpty {
-                        Text("Nothing on").foregroundStyle(DR.inkSecondary)
+                        if day.date >= today, let note = knowledge.note { Text(note).foregroundStyle(DR.inkSecondary) }
                     } else if events.isEmpty {
                         Text("→ \(running)").foregroundStyle(DR.inkSecondary).lineLimit(1)
                     }
@@ -350,7 +426,7 @@ private struct WrittenDay: View {
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits([.isHeader, .isButton])
             .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
-            .accessibilityValue([isToday ? "Today" : nil, day.events.isEmpty ? "No events" : nil,
+            .accessibilityValue([isToday ? "Today" : nil, day.events.isEmpty ? knowledge.spoken : nil,
                                  running.isEmpty ? nil : "Continuing: \(running)"]
                 .compactMap { $0 }.joined(separator: ", "))
             .accessibilityHint("Opens the day")
@@ -372,7 +448,7 @@ private struct WrittenDay: View {
     private func line(_ event: DayEvent) -> some View {
         let isPast = event.end <= now
         let isNext = event.id == next?.id
-        return EventButton(event: event, relation: isNext ? String(localized: "next, \(event.wait(from: now))") : nil, gap: Self.gap) {
+        return EventButton(event: event, relation: isNext ? String(localized: "next, \(event.wait(from: now))") : isPast ? String(localized: "past") : nil, gap: Self.gap) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 TimeBadge(event: event, size: .plain)
                 VStack(alignment: .leading, spacing: 1) {

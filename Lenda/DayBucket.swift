@@ -9,6 +9,9 @@ struct DayBucket: Identifiable, Equatable {
     var id: Date { interval.start }
     var date: Date { interval.start }
     var events: [DayEvent] { allDayEvents + timedEvents }
+    /// What takes time: also something with hours that runs right through the day, but not a
+    /// birthday or someone's holiday.
+    var busy: [DayEvent] { events.filter { !$0.isAllDay } }
 
     /// What each calendar takes of an eight-hour day, always in the same order. At most 1
     /// together.

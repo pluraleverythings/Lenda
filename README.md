@@ -23,6 +23,11 @@ beside them, with the year in the corner.
   next.
 - **Behind the hand is spent, ahead of it is open.** On every dial the hours gone by are pale
   and those to come solid, and what is over lies flat instead of raised.
+- **Free time has a name.** Rest a finger on the open part of a dial and it says how long you are
+  free, or slide on to the events. With nothing left today, the heading says until when. While a
+  calendar is hidden it never says free, because it can't know.
+- **The hand shows what has gone by.** Open the app again later and it travels to now from where
+  you last saw it.
 - **The other days are plain text:** date, hours and titles, beside a thin line of when.
   Whole-day events are keys, as in a large day. An empty day is one line.
 - **Add an event by writing one line.** Tap + and write "Lunch with Ana tomorrow at 1", or
@@ -79,6 +84,7 @@ Lenda/
   DayScroller.swift            Native scrolling, turned into a position in days
   Coast.swift                  How a thrown knob slows down
   Clicks.swift                 What the knob passes, felt
+  FreeTime.swift               The gaps between events, and until when today is free
   DayTrack.swift               The arithmetic of that: distances, resting places, steps
   DayReel.swift                Lays out the days from that position, plain or large
   WeekReel.swift               The weeks as pages: dials above, text below
@@ -97,7 +103,7 @@ Lenda/
   DaySummarySheet.swift        A day's events and its on-device summary
   SummaryService.swift         Protocol for the summary
   AppleFoundationSummaryService.swift  On-device implementation
-  PermissionView.swift         Shown when calendar access was refused
+  PermissionView.swift         An empty day and the key that asks for the calendars, or leads to Settings
 
   CalendarSource.swift         Protocol + plain SourceEvent struct (EventKit-free)
   EventKitCalendarSource.swift Production implementation
@@ -118,7 +124,7 @@ clear of EventKit's four-year limit on a single query.
 
 ## Build, run, test
 
-Requires Xcode 16+. Deployment target: iOS 17.
+Requires Xcode 16.3 or later. Deployment target: iOS 17.
 
 Open `Lenda.xcodeproj`, pick an iPhone simulator and press ⌘R, or ⌘U for the tests. To
 see it with sample data, add the launch arguments

@@ -19,7 +19,7 @@ struct DaySummarySheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    summarySection
+                    if canSummarise { summarySection }
                     eventsSection
                 }
                 .padding(.horizontal, 16)
@@ -44,14 +44,9 @@ struct DaySummarySheet: View {
     @ViewBuilder
     private var summarySection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .font(DR.type(.caption))
-                    .foregroundStyle(DR.accent)
-                Text("summary")
-                    .font(DR.type(.caption2, .semibold))
-                    .foregroundStyle(DR.inkSecondary)
-            }
+            Text("summary")
+                .font(DR.type(.caption2, .semibold))
+                .foregroundStyle(DR.inkSecondary)
 
             if let summary {
                 Text(summary)
@@ -134,11 +129,15 @@ struct DaySummarySheet: View {
             } catch {
                 errorMessage = error.localizedDescription
             }
-        } else {
-            errorMessage = "Day summaries require iOS 26 or later."
         }
-        #else
-        errorMessage = "Day summaries require Xcode 26 with the FoundationModels SDK."
         #endif
+    }
+
+    /// Only with a model on the phone, or the key could do nothing but fail.
+    private var canSummarise: Bool {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) { return AppleFoundationSummaryService.isAvailable && !day.events.isEmpty }
+        #endif
+        return false
     }
 }

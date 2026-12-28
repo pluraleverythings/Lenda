@@ -38,7 +38,7 @@ final class WeekTests: XCTestCase {
                          event("Trip", at(2, 0), at(4, 0), allDay: true)])
         let shape = WeekShape(week: week, left: 10, track: 40, gap: 10)
         let top = shape.barsHeight
-        func title(_ x: CGFloat, _ y: CGFloat) -> String? { shape.event(at: CGPoint(x: x, y: y), height: top + 120)?.event.title }
+        func title(_ x: CGFloat, _ y: CGFloat) -> String? { shape.find(CGPoint(x: x, y: y), height: top + 120, now: .distantFuture, knowledge: .all)?.event?.title }
         XCTAssertEqual(title(30, top + 15), "Long")
         XCTAssertEqual(title(40, top + 35), "Over it")
         XCTAssertEqual(title(12, top + 35), "Long")
@@ -49,6 +49,45 @@ final class WeekTests: XCTestCase {
         XCTAssertEqual(shape.day(at: CGPoint(x: 0, y: 0))?.date, at(0, 0))
         XCTAssertEqual(shape.day(at: CGPoint(x: 80, y: 0))?.date, at(1, 0))
         XCTAssertEqual(shape.day(at: CGPoint(x: 999, y: 0))?.date, at(6, 0))
+    }
+
+    func testFreeTimeRunsBetweenNeighbours_andOnlyAhead() {
+        let events = [event("A", at(0, 9), at(0, 13)), event("Inside A", at(0, 10), at(0, 11)), event("B", at(0, 15), at(0, 16)),
+                      event("Close", at(0, 16) + 600, at(0, 17)), event("Trip", at(0, 0), at(1, 0), allDay: true)]
+        let day = DayBucket(interval: DateInterval(start: at(0, 0), end: at(1, 0)), sources: events)
+        func free(_ hour: Int, _ minutes: Double = 0, now: Date) -> [Date]? {
+            FreeTime(around: at(0, hour) + minutes * 60, in: day, now: now).map { [$0.start, $0.end] }
+        }
+        XCTAssertEqual(free(14, now: at(-1, 0)), [at(0, 13), at(0, 15)])
+        XCTAssertEqual(free(3, now: at(-1, 0)), [at(0, 0), at(0, 9)])
+        XCTAssertEqual(free(20, now: at(-1, 0)), [at(0, 17), at(1, 0)])
+        XCTAssertNil(free(12, now: at(-1, 0)), "the one inside is over, the long one isn't")
+        XCTAssertNil(free(16, 5, now: at(-1, 0)), "ten minutes are nothing")
+        XCTAssertEqual(free(14, 30, now: at(0, 14)), [at(0, 14), at(0, 15)])
+        XCTAssertNil(free(14, now: at(0, 14) + 60), "spent")
+    }
+
+    func testSomethingWithHoursThatRunsThroughADay_isNotFreeTime() {
+        let conference = event("Conference", at(0, 9), at(2, 17)), holiday = event("Holiday", at(0, 0), at(7, 0), allDay: true)
+        func days(_ events: [SourceEvent]) -> [DayBucket] { week(events).days }
+        XCTAssertNil(FreeTime(around: at(1, 12), in: days([conference])[1], now: at(0, 0)))
+        XCTAssertNil(FreeTime.until(today: days([conference])[1], later: days([conference])[2...], calendar: calendar))
+        XCTAssertNotNil(FreeTime(around: at(1, 12), in: days([holiday])[1], now: at(0, 0)))
+        let night = event("From midnight", at(1, 0), at(2, 17))
+        let next = event("Lunch", at(4, 13), at(4, 14))
+        let time = { (date: Date) in date.formatted(.clockTime) }
+        XCTAssertEqual(FreeTime.until(today: days([holiday, night, next])[0], later: days([holiday, night, next])[1...], calendar: calendar),
+                       "until tomorrow, \(time(at(1, 0)))")
+        XCTAssertEqual(FreeTime.until(today: days([next])[0], later: days([next])[1...], calendar: calendar)?.hasSuffix(time(at(4, 13))), true)
+        XCTAssertEqual(FreeTime.until(today: days([holiday])[0], later: days([holiday])[1...], calendar: calendar), "for two weeks")
+    }
+
+    func testAFingerFindsFreeTime_unlessACalendarIsHidden() {
+        let week = week([event("A", at(0, 9), at(0, 13))])
+        let shape = WeekShape(week: week, left: 10, track: 40, gap: 10)
+        func found(_ knowledge: Knowledge) -> Found? { shape.find(CGPoint(x: 30, y: 90), height: 120, now: at(0, 14), knowledge: knowledge) }
+        XCTAssertNil(found(.some))
+        XCTAssertEqual(found(.all)?.frame, CGRect(x: 10, y: 60, width: 40, height: 60))
     }
 
     func testANightThatRunsOnDoesntStretchTheScale() {

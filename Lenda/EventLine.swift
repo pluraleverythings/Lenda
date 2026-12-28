@@ -99,7 +99,7 @@ struct EventLine: View {
     private var isPast: Bool { event.end <= now }
 
     var body: some View {
-        EventButton(event: event, relation: row.relationText, gap: BadgeSize.featured.lineSpacing) {
+        EventButton(event: event, relation: [isPast ? String(localized: "past") : nil, row.relationText].compactMap { $0 }.joined(separator: ", "), gap: BadgeSize.featured.lineSpacing) {
             // At accessibility sizes the times alone fill a line, so the title goes below.
             let layout = stacked
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
@@ -199,7 +199,7 @@ struct EventButton<Label: View>: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([event.title, event.timeText(), relation, event.location, event.calendarName]
-            .compactMap { $0 }.joined(separator: ", "))
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
         .popover(isPresented: $showingDetail) {
             detail.onDisappear {

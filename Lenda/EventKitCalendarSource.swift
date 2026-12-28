@@ -18,6 +18,9 @@ final class EventKitCalendarSource: CalendarSource {
         observer.map(NotificationCenter.default.removeObserver)
     }
 
+    /// With leave only to add events, it asks for the rest.
+    var hasToAsk: Bool { [.notDetermined, .writeOnly].contains(EKEventStore.authorizationStatus(for: .event)) }
+
     func requestAccess() async throws -> Bool {
         try await store.requestFullAccessToEvents()
     }

@@ -24,6 +24,50 @@ final class CalendarStoreTests: XCTestCase {
         XCTAssertEqual(source.queryCount, 0)
     }
 
+    func test_theFirstTime_nothingIsAskedUntilTheKeyIsPressed() async {
+        let source = FakeCalendarSource()
+        source.hasToAsk = true
+        let store = makeStore(source)
+        await store.becameActive()
+        XCTAssertEqual(store.access, .unasked)
+        source.hasToAsk = false    // answered
+        await store.connect()
+        XCTAssertEqual(store.access, .granted)
+    }
+
+    func test_aHiddenCalendarThatIsGone_hidesNothing() async {
+        let settings = UserDefaults(suiteName: "CalendarStoreTests.gone")!
+        settings.removePersistentDomain(forName: "CalendarStoreTests.gone")
+        let source = FakeCalendarSource()
+        let store = CalendarStore(source: source, calendar: TestDate.mondayCalendar, now: { TestDate.referenceToday }, settings: settings)
+        await store.becameActive()
+        XCTAssertEqual(store.knowledge, .all)
+        store.toggle(source.calendars[0])
+        XCTAssertEqual(store.knowledge, .some)
+        XCTAssertNil(store.freeUntil)
+        source.writableCalendars = []
+        source.onChange?()
+        XCTAssertEqual(store.knowledge, .all)
+    }
+
+    func test_comingBackLater_tellsTheHandWhereItWas_once() async throws {
+        let settings = UserDefaults(suiteName: "CalendarStoreTests.look")!
+        settings.removePersistentDomain(forName: "CalendarStoreTests.look")
+        var clock = TestDate.referenceToday
+        let store = CalendarStore(source: FakeCalendarSource(), calendar: TestDate.mondayCalendar, now: { clock }, settings: settings)
+        await store.becameActive()
+        XCTAssertNil(store.lastLook)
+        store.lookedAway()
+        clock += 300
+        await store.becameActive()
+        XCTAssertNil(store.lastLook, "hardly moved")
+        clock += 3600
+        await store.becameActive()
+        XCTAssertEqual(store.lastLook, TestDate.referenceToday)
+        try await Task.sleep(for: .seconds(1.3))
+        XCTAssertNil(store.lastLook)
+    }
+
     func test_deniedThenGrantedInSettings_recoversOnNextActivation() async {
         let source = FakeCalendarSource()
         source.accessOutcome = .deny

@@ -11,6 +11,7 @@ final class FakeCalendarSource: CalendarSource {
 
     var accessOutcome: AccessOutcome = .grant
     var events: [SourceEvent] = []
+    var hasToAsk = false
 
     var onChange: (() -> Void)?
     private(set) var refreshCount = 0

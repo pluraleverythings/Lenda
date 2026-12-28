@@ -7,6 +7,8 @@ import SwiftUI
 final class CalendarStore: ObservableObject {
     enum AccessState: Equatable {
         case unknown
+        /// Nobody has been asked yet.
+        case unasked
         case granted
         case denied
     }
@@ -21,12 +23,18 @@ final class CalendarStore: ObservableObject {
     @Published private(set) var opened: DayEvent?
     /// By identifier. Their events are left out everywhere.
     @Published private(set) var hiddenCalendars: Set<String> {
-        didSet { settings.set(hiddenCalendars.sorted(), forKey: "hiddenCalendars") }
+        didSet {
+            known = nil
+            settings.set(hiddenCalendars.sorted(), forKey: "hiddenCalendars")
+        }
     }
     /// The one shown or hidden last, kept at hand to do so again.
     @Published private(set) var quickCalendar: String? {
         didSet { settings.set(quickCalendar, forKey: "quickCalendar") }
     }
+    /// When the app was last looked at, for a moment after coming back to it. Not published,
+    /// because everything is read again then anyway.
+    private(set) var lastLook: Date?
     /// Start of the current day. Moves on when the day changes.
     @Published private(set) var today: Date
 
@@ -66,7 +74,20 @@ final class CalendarStore: ObservableObject {
 
     /// Call whenever the app comes to the front, including at launch.
     func becameActive() async {
+        if let last = settings.object(forKey: "lastLook") as? Date, now().timeIntervalSince(last) >= 600 {
+            lastLook = last
+            // Only for what is on screen now, not for a day that is scrolled to later.
+            Task { try? await Task.sleep(for: .seconds(1)); lastLook = nil }
+        }
         dayChanged()
+        if source.hasToAsk { access = .unasked } else { await connect() }
+    }
+
+    /// Call when the app leaves the front.
+    func lookedAway() { settings.set(now(), forKey: "lastLook") }
+
+    /// Asks for the calendars the first time, and from then on finds out what was answered.
+    func connect() async {
         do {
             let state: AccessState = try await source.requestAccess() ? .granted : .denied
             lastError = nil
@@ -88,6 +109,7 @@ final class CalendarStore: ObservableObject {
     }
 
     private func invalidate() {
+        known = nil
         blocks.removeAll()
         weeks.removeAll()
         objectWillChange.send()
@@ -96,6 +118,16 @@ final class CalendarStore: ObservableObject {
     // MARK: - Calendars
 
     var calendars: [EventCalendar] { source.calendars }
+
+    /// Kept, because it is asked for all the time and the calendars take a while to list. A
+    /// calendar that was hidden and has since gone from the phone hides nothing.
+    var knowledge: Knowledge {
+        if let known { return known }
+        let result: Knowledge = !hiddenCalendars.isEmpty && calendars.contains { hiddenCalendars.contains($0.id) } ? .some : .all
+        known = result
+        return result
+    }
+    private var known: Knowledge?
 
     func toggle(_ calendar: EventCalendar) {
         if hiddenCalendars.remove(calendar.id) == nil { hiddenCalendars.insert(calendar.id) }
@@ -170,6 +202,14 @@ final class CalendarStore: ObservableObject {
         let week = Int((Double(index) / 7).rounded(.down))
         let days = days(inWeek: week)
         return days.isEmpty ? nil : days[index - week * 7]
+    }
+
+    /// Until when today is free once nothing is left on it, if that can be known.
+    var freeUntil: String? {
+        let index = dayIndex(for: today)
+        guard knowledge == .all, let today = day(at: index) else { return nil }
+        let later = (index + 1...index + 14).lazy.filter { self.dayIndices.contains($0) }.compactMap { self.day(at: $0) }
+        return FreeTime.until(today: today, later: later, calendar: calendar)
     }
 
     // MARK: - Weeks
