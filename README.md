@@ -50,7 +50,8 @@ beside them, with the year in the corner.
 - **Tap an event** for its details, and tap those for all of it: notes, people, editing,
   deleting, and answering an invitation, on the system's own screen. Tap **a day number** for
   the day's events and an on-device summary (iOS 26 with Apple Intelligence).
-- **Settings**, behind the gear, has five colour schemes: Paper, Rose, Sky, Sage and Mono.
+- **Settings**, behind the gear, has five colour schemes: Paper, Rose, Sky, Sage and Mono. Each is
+  light or dark, like the phone unless you choose one.
 
 ## Look & feel
 

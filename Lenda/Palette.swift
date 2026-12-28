@@ -102,12 +102,34 @@ struct PaletteTrait: UITraitDefinition {
     static let affectsColorAppearance = true
 }
 
-extension Palette {
-    /// Puts the whole app in this scheme.
-    @MainActor
-    func apply() {
-        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            scene.traitOverrides[PaletteTrait.self] = self
+/// Light or dark, or whichever the phone is in.
+enum Appearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    /// Where the choice is kept.
+    static let key = "appearance"
+
+    var id: Self { self }
+
+    var name: LocalizedStringResource {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+}
+
+extension UIApplication {
+    /// Puts the whole app in these colours.
+    func wear(_ palette: Palette, _ appearance: Appearance) {
+        for case let scene as UIWindowScene in connectedScenes {
+            scene.traitOverrides[PaletteTrait.self] = palette
+            switch appearance {
+            case .system: scene.traitOverrides.remove(UITraitUserInterfaceStyle.self)
+            case .light: scene.traitOverrides.userInterfaceStyle = .light
+            case .dark: scene.traitOverrides.userInterfaceStyle = .dark
+            }
         }
     }
 }

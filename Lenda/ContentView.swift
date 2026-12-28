@@ -4,6 +4,7 @@ struct ContentView: View {
     @EnvironmentObject private var store: CalendarStore
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(Palette.key) private var palette = Palette.paper
+    @AppStorage(Appearance.key) private var appearance = Appearance.system
 
     /// Midnight, or a new time zone.
     private let dayChanged = NotificationCenter.default
@@ -21,7 +22,8 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DR.surface.ignoresSafeArea())
         .tint(DR.accentInk)
-        .onChange(of: palette, initial: true) { palette.apply() }
+        .onChange(of: palette, initial: true) { UIApplication.shared.wear(palette, appearance) }
+        .onChange(of: appearance) { UIApplication.shared.wear(palette, appearance) }
         .onChange(of: scenePhase, initial: true) { _, phase in
             guard phase == .active else { return }
             Task { await store.becameActive() }

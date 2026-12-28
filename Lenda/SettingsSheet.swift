@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsSheet: View {
     @AppStorage(Palette.key) private var palette = Palette.paper
+    @AppStorage(Appearance.key) private var appearance = Appearance.system
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -21,6 +22,14 @@ struct SettingsSheet: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 16) {
                         ForEach(Palette.allCases) { swatch($0) }
                     }
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Appearance").font(DR.type(.subheadline)).foregroundStyle(DR.inkSecondary)
+                        .accessibilityAddTraits(.isHeader)
+                    Picker("Appearance", selection: $appearance) {
+                        ForEach(Appearance.allCases) { Text($0.name) }
+                    }
+                    .pickerStyle(.segmented)
                 }
             }
             .padding(.horizontal, DR.horizontalPadding)
