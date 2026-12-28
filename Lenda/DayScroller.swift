@@ -188,7 +188,7 @@ final class DayScrollController: UIViewController, UIScrollViewDelegate {
         super.viewDidLoad()
         scrollView.showsVerticalScrollIndicator = false
         scrollView.contentInsetAdjustmentBehavior = .never
-        scrollView.decelerationRate = .fast
+        scrollView.decelerationRate = .normal
         scrollView.scrollsToTop = false    // the top is ten years ago
         scrollView.step = { [reel] in reel.move(to: reel.track.step($0, from: reel.position)) }
         view.addSubview(scrollView)
