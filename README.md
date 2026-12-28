@@ -11,14 +11,16 @@ beside them, with the year in the corner.
 
 - **The year** is on a knob in the corner under your thumb, with a tick per day, and the hours each calendar takes
   stacked on it in its colour. The needle marks the day in focus. Drag it to travel, tap it
-  to jump; it runs ten years either way. Rest a finger on it and a lens names the few
-  days around it; slide to pick one, with a click for each day.
+  to jump; it runs ten years either way. Rest a finger on it and it
+  grows until its days are large enough to read; slide to pick one, with a click for each.
+  Its cap has the + key and
+  today's date, which takes you back to today.
 - **The day in focus is drawn large.** Its dial shows the hours to scale, free time left grey,
   with a line from each event to its place in the list. Around today, tomorrow is large
   too. Today also has a needle at now, joined to the now line in the list, and says what's
   next.
-- **The other days are plain text:** date, hours and titles, beside a thin line of when. An
-  empty day is one line.
+- **The other days are plain text:** date, hours and titles, beside a thin line of when.
+  Whole-day events are blocks of colour. An empty day is one line.
 - **Add an event by writing one line.** Tap + and write "Lunch with Ana tomorrow at 1", or
   hold + and say it. The page turns to that day and the event is sketched on its dial. If a
   line can be read two ways, the other one is a tap away. Nothing is saved until you press
@@ -33,7 +35,7 @@ beside them, with the year in the corner.
   key with a calendar's name shows or hides that one. Hold it for all of them; it then takes
   the name of the last one you switched.
 - **Scroll to change focus.** Days grow as they reach the top. Tap the month to pick a date.
-  The **today** key brings you back, and its lamp is lit when you're there.
+  The lamp beside the date on the knob is lit when you're on today.
 - **Times you can scan.** Hour large, minutes small, and no minutes on the hour. In a
   large day, each time is a badge edged in its calendar's colour. Back-to-back events have
   joined badges with a dot where one runs into the next. Overlapping events stack like

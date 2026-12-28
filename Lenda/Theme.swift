@@ -16,6 +16,8 @@ enum DR {
 
     static let rule = shade(light: 0xCBC8BC, dark: 0x3B3934, highLight: 0x7D7A6F, highDark: 0x8A867B)
     static let hairline: CGFloat = 0.5
+    /// A lamp that is off, and lines between keys. Shows on `key`, which `rule` does not in the dark.
+    static let unlit = inkSecondary.opacity(0.45)
 
     static let error = shade(light: 0xA8201A, dark: 0xFF9B90)
 

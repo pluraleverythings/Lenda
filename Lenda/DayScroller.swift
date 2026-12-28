@@ -7,8 +7,10 @@ final class Reel: ObservableObject {
     fileprivate(set) var track: DayTrack
     /// Set while something other than the scroll view is moving it.
     var isHeld = false
-    /// Set while the year knob has its lens over a few days.
+    /// Set while the year knob is enlarged to pick a day.
     @Published var isZoomed = false
+    @Published private var dialled: Double?
+    private var following: Task<Void, Never>?
     fileprivate var scroll: ((Double, Bool) -> Void)?
     fileprivate var trackChanged: (() -> Void)?
 
@@ -24,10 +26,40 @@ final class Reel: ObservableObject {
         if let scroll { scroll(target, animated) } else { position = target }
     }
 
-    /// Stops where a scroll would, after moving freely.
-    func settle(animated: Bool) {
-        let rest = track.rest(near: position)
-        if rest != position { move(to: rest, animated: animated) }
+    /// Where the knob is. Under a finger it runs ahead of the page, which takes longer to
+    /// draw than the finger takes to pass a day.
+    var dial: Double { dialled ?? position }
+    var dialDay: Int { track.topDay(at: dial) }
+
+    /// Turns the knob. The page follows when it pauses, or every so often if it doesn't.
+    func turn(to target: Double) {
+        dialled = track.clamp(target)
+        guard following == nil else { return }
+        following = Task { [weak self] in
+            for _ in 0..<4 {
+                let day = self?.dialDay
+                try? await Task.sleep(for: .milliseconds(60))
+                if Task.isCancelled { return }
+                if self?.dialDay == day { break }
+            }
+            guard let self else { return }
+            following = nil
+            follow()
+        }
+    }
+
+    /// Opens the day the knob is at. One that is open already stays where it was read to, but
+    /// a page still on its way elsewhere stops there.
+    private func follow() {
+        move(to: dialDay == topDay ? track.rest(near: position) : Double(dialDay))
+    }
+
+    /// Lets go of the knob.
+    func endTurn() {
+        following?.cancel()
+        following = nil
+        follow()
+        dialled = nil
     }
 
     /// Reports the full height of the day on top.
@@ -96,6 +128,11 @@ final class DayScrollController: UIViewController, UIScrollViewDelegate {
         content.didMove(toParent: self)
         reel.scroll = { [weak self] target, animated in
             guard let self else { return }
+            // Ends the scroll before without a word to the delegate, which would answer by
+            // sending the page back to where that was going, against this one.
+            scrollView.delegate = nil
+            scrollView.setContentOffset(scrollView.contentOffset, animated: false)
+            scrollView.delegate = self
             goal = animated ? target : nil
             dragStart = nil
             scrollView.setContentOffset(CGPoint(x: 0, y: self.reel.track.offset(for: target)), animated: animated)

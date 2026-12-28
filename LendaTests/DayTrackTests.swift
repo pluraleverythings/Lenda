@@ -1,18 +1,17 @@
+import Combine
 import XCTest
 @testable import Lenda
 
 final class DayTrackTests: XCTestCase {
-    func testLensSpreadsOnlyTheDaysAroundIt() {
-        let flat = Lens(at: 100), lens = Lens(zoom: 1, at: 100)
-        XCTAssertEqual(flat.at(days: 3), 100 + 3 * Lens.spacing)
-        XCTAssertEqual(lens.at(days: 0), 100)
-        XCTAssertGreaterThan(lens.at(days: 1) - lens.at(days: 0), 20)
-        XCTAssertEqual(lens.at(days: 11) - lens.at(days: 10), Lens.spacing, accuracy: 0.1)
-        XCTAssertEqual(lens.rim(at: 100 + 85), Knob.outer)
+    func testEnlarging_growsTheWholeKnob_andSpreadsItsDaysEvenly() {
+        let rest = KnobZoom(at: 100), large = KnobZoom(amount: 1, at: 100)
+        XCTAssertEqual(rest.at(days: 3), 100 + 3 * KnobZoom.spacing)
+        XCTAssertEqual(large.at(days: 0), 100)
+        XCTAssertEqual(large.at(days: -2), 100 - 2 * KnobZoom.largeSpacing)
+        XCTAssertEqual(rest.outer, Knob.outer)
+        XCTAssertEqual(large.outer, Knob.large)
         // A place on the rim is found back from where it is drawn, at any distance.
         XCTAssertEqual(Knob.along(Knob.point(60, 200)), 60, accuracy: 0.01)
-        XCTAssertTrue(Knob.isOnRim(Knob.point(60, Knob.inner + 1)))
-        XCTAssertFalse(Knob.isOnRim(Knob.point(60, Knob.inner - 1)))
     }
 
     /// Days -10...10 on a 700pt screen, with day 2 three screens tall.
@@ -118,6 +117,40 @@ final class DayScrollerTests: XCTestCase {
         }
     }
 
+    /// Today, pressed while the page is still on its way somewhere else.
+    func test_aNewMove_endsTheOneBefore() async throws {
+        for animated in [true, false] {
+            reel.move(to: 0)
+            reel.move(to: 14, animated: true)
+            try await Task.sleep(for: .milliseconds(120))
+            reel.move(to: 13, animated: true)
+            try await Task.sleep(for: .milliseconds(60))
+            reel.move(to: -8, animated: animated)
+            var last = reel.position
+            for _ in 0..<80 {
+                try await Task.sleep(for: .milliseconds(10))
+                XCTAssertLessThanOrEqual(reel.position, last + 0.01, "turned back")
+                last = reel.position
+            }
+            XCTAssertEqual(reel.position, -8, accuracy: 0.01)
+        }
+    }
+
+    func test_theKnob_keepsThePlaceInATallDay_andStopsAPageOnItsWay() async throws {
+        reel.measured(3, height: 3000)
+        reel.move(to: 3.6)
+        reel.turn(to: 3)
+        reel.endTurn()
+        XCTAssertEqual(reel.position, 3.6, accuracy: 0.01)
+        reel.move(to: 12, animated: true)
+        try await Task.sleep(for: .milliseconds(150))
+        let day = reel.topDay
+        reel.turn(to: Double(day))
+        reel.endTurn()
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(reel.topDay, day)
+    }
+
     func test_restingInsideATallDay_settlesWhenItFitsAgain() async throws {
         reel.measured(0, height: 3000)
         reel.move(to: 0.4)
@@ -138,5 +171,27 @@ final class DayScrollerTests: XCTestCase {
         XCTAssertNotNil(content.view.superview)
         scroller.isShown = false
         XCTAssertNil(content.view.superview)
+    }
+}
+
+@MainActor
+final class ReelTests: XCTestCase {
+    func test_theKnobRunsAhead_andThePageFollowsOnce() async throws {
+        let reel = Reel(position: 0, range: -100...100)
+        var pages: [Double] = []
+        let watch = reel.$position.dropFirst().sink { pages.append($0) }
+        for day in 1...20 { reel.turn(to: Double(day)) }
+        XCTAssertEqual(reel.dialDay, 20)
+        XCTAssertEqual(reel.position, 0)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(pages, [20])
+        reel.turn(to: 23.4)
+        reel.endTurn()
+        XCTAssertEqual(reel.position, 23)
+        XCTAssertEqual(reel.dial, 23)
+        reel.turn(to: 23.2)
+        reel.endTurn()
+        XCTAssertEqual(reel.position, 23)
+        withExtendedLifetime(watch) {}
     }
 }

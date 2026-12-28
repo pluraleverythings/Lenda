@@ -7,12 +7,12 @@ enum BadgeSize {
     var hourFont: Font {
         switch self {
         case .featured: DR.type(.headline, .semibold)
-        case .plain: DR.type(.footnote, .semibold)
+        case .plain: DR.type(.subheadline, .bold)
         }
     }
-    var minuteFont: Font { self == .featured ? DR.type(.caption2, .medium) : DR.type(.caption2) }
+    var minuteFont: Font { DR.type(.caption2, self == .featured ? .medium : .semibold) }
     /// Lines the tops of the minutes up with the top of the hour.
-    var minuteRaise: CGFloat { self == .featured ? 4 : 1.5 }
+    var minuteRaise: CGFloat { self == .featured ? 4 : 3 }
     var lineSpacing: CGFloat { self == .featured ? 6 : 4 }
 }
 

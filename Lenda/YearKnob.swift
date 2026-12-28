@@ -2,41 +2,42 @@ import SwiftUI
 
 /// The year on a knob, of which a quarter shows in the corner under the thumb: one tick per
 /// day round the rim, with the hours of each calendar stacked on it in colour, and a fixed
-/// needle at the day on top. Drag to turn, tap to jump. A finger that rests on it gets a lens
-/// over the few days around it, and picks the one it points at.
+/// needle at the day on top. Drag to turn, tap to jump. Under a finger that rests on it the
+/// knob grows until its days are large enough to read, and the finger picks one of them.
 struct YearKnob: View {
     @ObservedObject var store: CalendarStore
     @ObservedObject var reel: Reel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Finger travel per day under the lens: twice as fine as the ticks.
-    private static let lensStep: CGFloat = 2 * Lens.spacing
+    /// Finger travel per day when enlarged. Half of what a day takes, so the knob turns
+    /// towards the finger and more days are in reach.
+    private static let zoomedStep = KnobZoom.largeSpacing / 2
 
     /// Gesture state, because it also resets when the system cuts a drag short.
     @GestureState private var isTouched = false
     /// Where along the rim the finger took hold, and the position there.
     @State private var grip: (at: CGFloat, position: Double)?
     @State private var isTurning = false
-    @State private var lens = Lens()
+    @State private var zoom = KnobZoom()
 
     var body: some View {
-        // The lens bulges out over the page, but only the knob takes touches, and only its rim turns.
-        KnobScale(store: store, reel: reel, lens: lens)
+        // It grows out over the page, but takes touches only where it is at rest.
+        KnobScale(store: store, reel: reel, zoom: zoom)
             .frame(width: Knob.box, height: Knob.box)
-            .contentShape(Knob.Face())
+            .contentShape([.interaction, .accessibility], Knob.Face())
             .gesture(touch)
             .task(id: grip != nil && !isTurning) {
                 guard grip != nil, !isTurning else { return }
-                try? await Task.sleep(for: .seconds(0.25))
-                if !Task.isCancelled { openLens() }
+                try? await Task.sleep(for: .seconds(0.16))    // no longer than telling it from a tap or a turn takes
+                if !Task.isCancelled { enlarge() }
             }
             .onChange(of: isTouched) { _, isTouched in if !isTouched { release() } }
             .accessibilityElement()
             .accessibilityLabel("Year dial")
             .accessibilityHint("Swipe up or down to move a week")
-            .accessibilityValue(store.date(at: reel.topDay).formatted(date: .complete, time: .omitted))
+            .accessibilityValue(store.date(at: reel.dialDay).formatted(date: .complete, time: .omitted))
             .accessibilityAdjustableAction { direction in
-                reel.move(to: Double(reel.topDay + (direction == .increment ? 7 : -7)))
+                reel.move(to: Double(reel.dialDay + (direction == .increment ? 7 : -7)))
             }
     }
 
@@ -44,47 +45,47 @@ struct YearKnob: View {
         DragGesture(minimumDistance: 0)
             .updating($isTouched) { _, isTouched, _ in isTouched = true }
             .onChanged { drag in
-                guard Knob.isOnRim(drag.startLocation) else { return }
+                guard Knob.isOnRim(drag.startLocation) else { return }    // a key on the cap that is off
                 let at = Knob.along(drag.location)
-                guard let grip else { return grip = (at, reel.position) }
+                guard let grip else { return grip = (at, reel.dial) }
                 if reel.isZoomed {
                     point(at: at)
                 } else if isTurning {
-                    reel.move(to: grip.position - Double((at - grip.at) / Lens.spacing))
-                } else if abs(at - grip.at) > 6 {
+                    reel.turn(to: grip.position - Double((at - grip.at) / KnobZoom.spacing))
+                } else if abs(at - grip.at) > 4 {
                     isTurning = true
                     reel.isHeld = true
-                    self.grip = (at, reel.position)    // start from here, without a jump
+                    self.grip = (at, reel.dial)    // start from here, without a jump
                 }
             }
             .onEnded { drag in
-                if grip != nil, !isTurning, !reel.isZoomed { reel.move(to: position(under: Knob.along(drag.location)).rounded()) }
+                if grip != nil, !isTurning, !reel.isZoomed { reel.turn(to: position(under: Knob.along(drag.location)).rounded()) }
                 release()    // a quick tap can be over before `isTouched` is seen to change
             }
     }
 
     private func position(under at: CGFloat) -> Double {
-        reel.position + Double((at - Lens.needle) / Lens.spacing)
+        Double(reel.dialDay) + Double((at - KnobZoom.needle) / KnobZoom.spacing)
     }
 
-    private func openLens() {
+    private func enlarge() {
         guard let at = grip?.at else { return }
-        grip = (at, position(under: at))
+        grip = (at, reel.track.clamp(position(under: at)))
         reel.isHeld = true
         reel.isZoomed = true
         point(at: at)
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { lens.zoom = 1 }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.18)) { zoom.amount = 1 }
     }
 
-    /// The days turn over whole, while the knob turns under the finger.
+    /// The page turns day by day, while the knob turns under the finger.
     private func point(at: CGFloat) {
         guard let grip else { return }
-        let target = reel.track.clamp(grip.position + Double((at - grip.at) / Self.lensStep))
+        let target = reel.track.clamp(grip.position + Double((at - grip.at) / Self.zoomedStep))
         let day = target.rounded()
-        if day != reel.position { reel.move(to: day) }
+        if day != reel.dial { reel.turn(to: day) }
         // Clear of both edges of the screen, where names would be cut off.
-        lens.at = min(Knob.quarter * 0.6, max(Knob.quarter * 0.3, at))
-        lens.offset = target - day
+        zoom.at = min(Knob.quarter * 0.85, max(Knob.quarter * 0.15, at))
+        zoom.offset = target - day
     }
 
     private func release() {
@@ -93,9 +94,9 @@ struct YearKnob: View {
         isTurning = false
         reel.isHeld = false
         reel.isZoomed = false
-        reel.settle(animated: !reduceMotion)
+        reel.endTurn()
         // Brings the day that was picked up to where the needle lives.
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { lens = Lens() }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { zoom = KnobZoom() }
     }
 }
 
@@ -103,11 +104,13 @@ struct YearKnob: View {
 /// as the way along the rim, clockwise from the bottom edge, and the distance from the centre.
 enum Knob {
     /// Room for the cap, then the rim.
-    static let inner: CGFloat = 94, outer: CGFloat = 142
-    /// The square it is drawn in, with room for the lens.
-    static let box: CGFloat = 290
+    static let inner: CGFloat = 112, outer: CGFloat = 160
+    /// Its size under a finger that rests on it.
+    static let large: CGFloat = 280
+    /// The square it is drawn in.
+    static let box: CGFloat = 300
     /// Where on the rim distances along it are measured.
-    private static let gauge: CGFloat = 120
+    private static let gauge: CGFloat = 136
     /// The way along what shows of it.
     static let quarter = gauge * .pi / 2
 
@@ -134,89 +137,116 @@ enum Knob {
     }
 }
 
-/// Where the needle is on the knob, and how far the days around it are magnified.
-struct Lens: Equatable, Animatable {
+/// The knob's cap, split along the needle into two keys.
+enum CapHalf: Shape {
+    case left, top
+
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let corner = CGPoint(x: rect.maxX, y: rect.maxY)
+            path.move(to: corner)
+            path.addArc(center: corner, radius: Knob.inner, startAngle: .degrees(self == .left ? 180 : 225),
+                        endAngle: .degrees(self == .left ? 225 : 270), clockwise: false)
+            path.closeSubpath()
+        }
+    }
+
+    /// In the middle of it, clear of the screen's round corner.
+    fileprivate var centre: CGPoint {
+        let angle = (self == .left ? 23.0 : 66.0) * .pi / 180
+        return CGPoint(x: Knob.inner - 82 * cos(angle), y: Knob.inner - 82 * sin(angle))
+    }
+}
+
+extension View {
+    /// Makes a label one of the two keys on the knob's cap.
+    func onCap(_ half: CapHalf, isPressed: Bool) -> some View {
+        scaleEffect(isPressed ? 0.9 : 1)
+            .position(half.centre)
+            .frame(width: Knob.inner, height: Knob.inner)
+            .background { half.fill(DR.ink.opacity(isPressed ? 0.1 : 0)) }
+            .contentShape([.interaction, .accessibility], half)
+    }
+}
+
+/// What the two keys are printed on.
+struct KnobCap: View {
+    var body: some View {
+        Circle().fill(DR.key)
+            .shadow(color: .black.opacity(0.3), radius: 2, x: -0.5, y: -0.5)
+            .frame(width: 2 * Knob.inner, height: 2 * Knob.inner)
+            .frame(width: Knob.inner, height: Knob.inner, alignment: .topLeading)
+            .overlay {
+                Path { path in
+                    path.move(to: Knob.point(KnobZoom.needle, Knob.inner - 10).applying(.init(translationX: Knob.inner - Knob.box, y: Knob.inner - Knob.box)))
+                    path.addLine(to: Knob.point(KnobZoom.needle, 42).applying(.init(translationX: Knob.inner - Knob.box, y: Knob.inner - Knob.box)))
+                }
+                .stroke(DR.unlit, lineWidth: 1)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Where the needle is on the knob, and how far the knob is enlarged.
+struct KnobZoom: Equatable, Animatable {
     /// Halfway along what shows.
     static let needle = Knob.quarter / 2
-    /// Points per day, away from the lens.
-    static let spacing: CGFloat = 4.5
-    /// How far it sticks out, to clear the finger.
-    static let bulge: CGFloat = 124
+    /// Along the rim per day, at rest and enlarged.
+    static let spacing: CGFloat = 4.5, largeSpacing: CGFloat = 33
 
-    var zoom: CGFloat = 0
+    /// From 0 to 1.
+    var amount: CGFloat = 0
     var at = needle
     /// Days between the one picked and the exact spot under the finger.
     var offset = 0.0
 
     var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, Double>> {
-        get { .init(zoom, .init(at, offset)) }
-        set { (zoom, at, offset) = (newValue.first, newValue.second.first, newValue.second.second) }
+        get { .init(amount, .init(at, offset)) }
+        set { (amount, at, offset) = (newValue.first, newValue.second.first, newValue.second.second) }
     }
 
-    /// Where along the rim a day this far from the needle is. Those near it are spread out,
-    /// and the rest make room.
-    func at(days: Double) -> CGFloat {
-        at + CGFloat(days) * Self.spacing + 70 * zoom * CGFloat(tanh(days / 2.5))
-    }
+    /// A measure on its way from its size at rest to its enlarged one.
+    func between(_ small: CGFloat, _ large: CGFloat) -> CGFloat { small + (large - small) * amount }
 
-    /// 1 for the day at the needle, falling to nothing about four days away.
-    func magnification(days: Double) -> CGFloat {
-        zoom * CGFloat(1 - pow(tanh(days / 2.5), 2))
-    }
+    var outer: CGFloat { between(Knob.outer, Knob.large) }
+    var spacing: CGFloat { between(Self.spacing, Self.largeSpacing) }
 
-    /// How far out the rim is there.
-    func rim(at place: CGFloat) -> CGFloat {
-        let distance = min(1, abs(place - at) / 80)
-        return Knob.outer + Self.bulge * zoom * pow(cos(distance * .pi / 2), 2)
-    }
+    /// Where along the rim a day this far from the needle is.
+    func at(days: Double) -> CGFloat { at + CGFloat(days) * spacing }
 }
 
-/// The drawing of the knob.
+/// The drawing of the knob, all but its cap.
 private struct KnobScale: View, Animatable {
     @ObservedObject var store: CalendarStore
     @ObservedObject var reel: Reel
-    var lens: Lens
+    var zoom: KnobZoom
 
-    var animatableData: Lens.AnimatableData {
-        get { lens.animatableData }
-        set { lens.animatableData = newValue }
+    var animatableData: KnobZoom.AnimatableData {
+        get { zoom.animatableData }
+        set { zoom.animatableData = newValue }
     }
 
     var body: some View {
         Canvas { context, _ in draw(in: &context) }
             .background {
-                Casing(lens: lens).fill(DR.windowFill)
+                Circle().fill(DR.windowFill)
                     .shadow(color: .black.opacity(0.28), radius: 4, x: -1, y: -1)
+                    .frame(width: 2 * zoom.outer, height: 2 * zoom.outer)
+                    .position(x: Knob.box, y: Knob.box)
             }
-            .overlay(alignment: .bottomTrailing) {
-                // The cap, a step up from the scale.
-                Circle().fill(DR.key)
-                    .shadow(color: .black.opacity(0.3), radius: 2, x: -0.5, y: -0.5)
-                    .frame(width: 2 * Knob.inner, height: 2 * Knob.inner)
-                    .offset(x: Knob.inner, y: Knob.inner)
-                    .frame(width: Knob.inner, height: Knob.inner, alignment: .bottomTrailing)
-            }
-    }
-
-    private struct Casing: Shape {
-        let lens: Lens
-
-        func path(in rect: CGRect) -> Path {
-            Path { path in
-                path.move(to: CGPoint(x: rect.maxX, y: rect.maxY))
-                for at in stride(from: 0, through: Knob.quarter, by: Knob.quarter / 90) {
-                    path.addLine(to: Knob.point(at, lens.rim(at: at)))
-                }
-                path.closeSubpath()
-            }
-        }
     }
 
     private func draw(in context: inout GraphicsContext) {
-        let position = reel.position + lens.offset
-        let first = Int((position - Double(lens.at / Lens.spacing)).rounded(.down)) - 2
-        let last = first + Int(Knob.quarter / Lens.spacing) + 5
+        let position = reel.dial + zoom.offset
+        let first = Int((position - Double(zoom.at / zoom.spacing)).rounded(.down)) - 1
+        let last = first + Int(Knob.quarter / zoom.spacing) + 3
         let today = store.dayIndex(for: store.today)
+        let outer = zoom.outer
+        // From the edge in: ticks, a full day of colour, names.
+        let colour = outer - zoom.between(9, 14)
+        let fullDay = zoom.between(14, 50)
+        let names = colour - fullDay - 27
 
         func radial(_ at: CGFloat, from: CGFloat, to: CGFloat, width: CGFloat, _ color: Color) {
             var line = Path()
@@ -227,64 +257,48 @@ private struct KnobScale: View, Animatable {
 
         for index in first...last where reel.track.range.contains(index) {
             guard let day = store.day(at: index) else { continue }
-            let days = Double(index) - position
-            let at = lens.at(days: days)
-            let near = lens.magnification(days: days)
-            let rim = lens.rim(at: at)
-            var radius = rim - 9
+            let at = zoom.at(days: Double(index) - position)
+            var radius = colour
             for share in day.shares {
                 // Long enough to see, however short.
-                let length = max(1.5, (14 + 18 * near) * CGFloat(share.amount))
-                radial(at, from: radius, to: radius - length, width: 3 + 8 * near,
+                let length = max(zoom.between(1.5, 4), fullDay * CGFloat(share.amount))
+                radial(at, from: radius, to: radius - length, width: zoom.between(3, 24),
                        share.color.opacity(index < today ? 0.5 : 1))
                 radius -= length
             }
-            radial(at, from: rim - 4, to: rim - 8, width: index == today ? 2.5 : 1.25,
+            radial(at, from: outer - 4, to: outer - zoom.between(8, 11), width: zoom.between(index == today ? 2.5 : 1.25, 3),
                    index == today ? DR.accent : index < today ? DR.inkSecondary.opacity(0.6) : DR.ink)
+            if zoom.amount > 0 { name(day.date, index, today, at: Knob.point(at, names), in: context) }
 
-            if near > 0.12, index != reel.topDay {
-                var faded = context
-                faded.opacity = min(1, near * 2)
-                faded.draw(Text(dayName(day.date))
-                    .font(.custom(isFirst(day.date) ? "HelveticaNeue-Bold" : "Helvetica Neue", fixedSize: 9 + 6 * near))
-                    .foregroundStyle(index == today ? DR.accentInk : index < today ? DR.inkSecondary : DR.ink),
-                           at: Knob.point(at, nameRadius(near, rim)), anchor: .center)
-            }
-            guard isFirst(day.date), near < 0.12 else { continue }
+            guard store.calendar.component(.day, from: day.date) == 1 else { continue }
             let isJanuary = store.calendar.component(.month, from: day.date) == 1
-            let name = isJanuary ? day.date.formatted(.dateTime.year())
+            let text = isJanuary && zoom.amount < 0.5 ? day.date.formatted(.dateTime.year())
                 : day.date.formatted(.dateTime.month(.abbreviated)).lowercased()
-            context.draw(Text(name).font(.custom(isJanuary ? "HelveticaNeue-Bold" : "Helvetica Neue", fixedSize: 11))
-                .foregroundStyle(DR.ink), at: Knob.point(at, Knob.inner + 12), anchor: .center)
+            context.draw(Text(text).font(.custom(isJanuary ? "HelveticaNeue-Bold" : "Helvetica Neue", fixedSize: zoom.between(11, 14)))
+                .foregroundStyle(DR.ink), at: Knob.point(at, Knob.inner + zoom.between(12, 18)), anchor: .center)
         }
 
-        let rim = lens.rim(at: lens.at)
-        radial(lens.at, from: Knob.inner, to: rim, width: 1.5, DR.accent)
+        // Short of the names once there are any.
+        radial(zoom.at, from: zoom.between(Knob.inner, colour - fullDay), to: outer, width: zoom.between(1.5, 2), DR.accent)
         var tip = Path()
-        tip.addLines([Knob.point(lens.at - 5, rim), Knob.point(lens.at, rim - 8), Knob.point(lens.at + 5, rim)])
+        tip.addLines([Knob.point(zoom.at - 5, outer), Knob.point(zoom.at, outer - 8), Knob.point(zoom.at + 5, outer)])
         tip.closeSubpath()
         context.fill(tip, with: .color(DR.accent))
-
-        // The day picked, on a key that stays put while the others pass under it.
-        guard lens.zoom > 0 else { return }
-        context.opacity = lens.zoom
-        let name = context.resolve(Text(dayName(store.date(at: reel.topDay)))
-            .font(.custom("HelveticaNeue-Bold", fixedSize: 16)).foregroundStyle(DR.onAccentKey))
-        let width = name.measure(in: CGSize(width: Knob.box, height: Knob.box)).width + 14
-        let centre = Knob.point(lens.at, nameRadius(lens.zoom, rim))
-        let key = CGRect(x: centre.x - width / 2, y: centre.y - 14, width: width, height: 28)
-        context.fill(Path(roundedRect: key, cornerRadius: 5), with: .color(DR.accentKey))
-        context.draw(name, at: centre, anchor: .center)
     }
 
-    /// Names are centred here, leaving room for a full day of colour.
-    private func nameRadius(_ near: CGFloat, _ rim: CGFloat) -> CGFloat { rim - 9 - (14 + 18 * near) - 26 }
-
-    private func isFirst(_ date: Date) -> Bool { store.calendar.component(.day, from: date) == 1 }
-
-    /// "Wed 30", and "Fri 1 Jan" where a month starts.
-    private func dayName(_ date: Date) -> String {
-        let format = Date.FormatStyle.dateTime.weekday(.abbreviated).day()
-        return date.formatted(isFirst(date) ? format.month(.abbreviated) : format)
+    /// Weekday over date, and the day picked on a key.
+    private func name(_ date: Date, _ index: Int, _ today: Int, at centre: CGPoint, in context: GraphicsContext) {
+        var context = context
+        context.opacity = Double(zoom.amount)
+        let isPicked = index == reel.dialDay
+        if isPicked {
+            context.fill(Path(roundedRect: CGRect(x: centre.x - 19, y: centre.y - 22, width: 38, height: 44), cornerRadius: 6),
+                         with: .color(DR.accentKey))
+        }
+        let ink = isPicked ? DR.onAccentKey : index == today ? DR.accentInk : index < today ? DR.inkSecondary : DR.ink
+        context.draw(Text(date.formatted(.dateTime.weekday(.abbreviated)).lowercased())
+            .font(.custom("Helvetica Neue", fixedSize: 12)).foregroundStyle(ink), at: CGPoint(x: centre.x, y: centre.y - 12), anchor: .center)
+        context.draw(Text(date.formatted(.dateTime.day()))
+            .font(.custom("HelveticaNeue-Bold", fixedSize: 23)).foregroundStyle(ink), at: CGPoint(x: centre.x, y: centre.y + 7), anchor: .center)
     }
 }

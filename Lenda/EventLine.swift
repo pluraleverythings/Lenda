@@ -39,7 +39,7 @@ struct WholeDayBadges: View {
     let isPast: (DayEvent) -> Bool
 
     var body: some View {
-        Wrap(spacing: size == .featured ? 5 : 10, lineSpacing: 5) {
+        Wrap(spacing: 5, lineSpacing: size == .featured ? 5 : 3) {
             ForEach(events) { event in
                 let isPast = isPast(event)
                 EventButton(event: event, gap: 5) {
@@ -49,8 +49,11 @@ struct WholeDayBadges: View {
                             .background { BadgeShape(color: event.color, isPast: isPast, gap: 0) }
                     } else {
                         title(of: event, isPast: isPast)
-                            .padding(.leading, 7)
+                            .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 1.5)
+                            // A block of colour, where events with a time are plain text.
+                            .background(event.color.opacity(isPast ? 0.1 : 0.2))
                             .overlay(alignment: .leading) { event.color.opacity(isPast ? 0.5 : 1).frame(width: 3) }
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
                     }
                 }
             }

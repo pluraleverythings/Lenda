@@ -67,14 +67,14 @@ struct AgendaView: View {
                 if !showsWeek { homing += 1 }    // out of sight, ready for next time
             }
             .onChange(of: scenePhase) { old, _ in if old == .background { homing += 1 } }
-            // The week out of sight follows once the days have come to rest.
-            .task(id: topWeek) {
-                try? await Task.sleep(for: .seconds(0.4))
+            // The week out of sight follows once the days have come to rest, or it would hold them up.
+            .task(id: reel.topDay) {
+                try? await Task.sleep(for: .seconds(0.5))
                 if !Task.isCancelled { restingWeek = topWeek }
             }
         }
         .overlay(alignment: .bottomTrailing) { addBar.ignoresSafeArea(.keyboard) }
-        .overlay { knob }    // its lens lies over the keys
+        .overlay { knob }    // enlarged, it lies over the keys
         .overlay(alignment: .bottom) {
             if let draft {
                 EventComposer(store: store, draft: draft) { self.draft = nil }
@@ -96,8 +96,8 @@ struct AgendaView: View {
             if reel.topDay == old || leavesWeek { reel.move(to: Double(new)) }
             homing += 1
         }
-        // A firm click per day under the lens, where each one is a choice.
-        .sensoryFeedback(trigger: reel.topDay) { _, _ in
+        // A firm click per day on the enlarged knob, where each one is a choice.
+        .sensoryFeedback(trigger: reel.dialDay) { _, _ in
             reel.isZoomed ? .impact(flexibility: .rigid, intensity: 0.8) : .selection
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: reel.isZoomed) { _, isZoomed in isZoomed }
@@ -105,15 +105,18 @@ struct AgendaView: View {
 
     // MARK: - Adding
 
-    /// The year in the corner under the thumb, with the key to add with for a cap.
+    /// The year in the corner under the thumb. Its cap has the key to add with and today's date.
     private var knob: some View {
         YearKnob(store: store, reel: reel)
             .overlay(alignment: .bottomTrailing) {
-                AddKey(write: { compose() }, speak: { compose(speaking: true) }, finishSpeaking: {
-                    // Let go before it was listening: carry on until told to stop.
-                    if draft?.voice.state == .listening { draft?.voice.stop() }
-                })
-                .padding(.trailing, 15).padding(.bottom, 19)
+                ZStack {
+                    KnobCap()
+                    todayKey
+                    AddKey(write: { compose() }, speak: { compose(speaking: true) }, finishSpeaking: {
+                        // Let go before it was listening: carry on until told to stop.
+                        if draft?.voice.state == .listening { draft?.voice.stop() }
+                    })
+                }
             }
             // It stays in place under the panel, because a finger may still be on the key.
             .accessibilityHidden(draft != nil)
@@ -121,23 +124,22 @@ struct AgendaView: View {
             .ignoresSafeArea()    // its centre is the very corner
     }
 
-    /// Beside it: what to show, and the way back to today. What was added takes their place
-    /// for a while.
+    /// Beside it: what to show. What was added takes their place for a while.
     private var addBar: some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
             if draft == nil, let added = store.lastAdded {
                 undo(added)
             } else {
-                // Two rows, so that a calendar's name has room, however long.
+                // One above the other, so that a calendar's name has room, however long.
                 VStack(alignment: .trailing, spacing: 2) {
                     if showsWeek { weekendKey }
-                    HStack(spacing: 6) {
-                        CalendarKey(store: store)
-                        todayKey
-                    }
+                    CalendarKey(store: store)
                 }
+                .menuStyle(.button)    // or the style below doesn't reach it
                 .buttonStyle(KeyStyle())
+                .sensoryFeedback(.selection, trigger: store.hiddenCalendars)
+                .sensoryFeedback(.selection, trigger: showsWeekend)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
         }
@@ -182,18 +184,27 @@ struct AgendaView: View {
         .accessibilityShowsLargeContentViewer { Text("Weekend") }
     }
 
-    /// Its lamp is lit when you're there.
+    /// Today's date. Its lamp is lit when you're there.
     private var todayKey: some View {
         Button {
             bringOutWeekend(for: store.today)
             show(store.today)
             homing += 1
         } label: {
-            BarKey(title: Text("today"), lamp: isOnToday ? DR.accent : nil)
+            VStack(spacing: -3) {
+                HStack(spacing: 4) {
+                    Circle().fill(isOnToday ? DR.accent : DR.unlit).frame(width: 6, height: 6)
+                    Text(store.today.formatted(.dateTime.weekday(.abbreviated)).lowercased())
+                        .font(.custom("Helvetica Neue", fixedSize: 12))
+                }
+                Text(store.today.formatted(.dateTime.day())).font(.custom("HelveticaNeue-Bold", fixedSize: 27))
+            }
+            .foregroundStyle(DR.ink)
         }
+        .buttonStyle(CapStyle(half: .left))
         .disabled(isOnToday && !showsWeek)    // a week's list may have been scrolled away
         .accessibilityLabel("Today")
-        .accessibilityValue(isOnToday ? "Showing today" : "")
+        .accessibilityValue(store.today.formatted(date: .complete, time: .omitted) + (isOnToday ? ", showing" : ""))
         .accessibilityShowsLargeContentViewer { Text("Today") }
     }
 
@@ -278,7 +289,7 @@ struct AgendaView: View {
     /// a week has to be short.
     private func title(short: Bool) -> String {
         guard showsWeek else {
-            return store.date(at: reel.topDay).formatted(.dateTime.month(short ? .abbreviated : .wide).year())
+            return store.date(at: reel.dialDay).formatted(.dateTime.month(short ? .abbreviated : .wide).year())
         }
         let days = store.days(inWeek: topWeek).filter { weekendIsOut || !store.calendar.isDateInWeekend($0.date) }
         guard let first = days.first?.date, let last = days.last?.date else { return "" }
@@ -338,12 +349,13 @@ struct AgendaView: View {
     private func show(_ date: Date) {
         let target = store.dayIndex(for: date)
         // Rolling past hundreds of days is slow and shows nothing useful.
-        let isNear = abs(target - reel.topDay) <= 14 && !reduceMotion
+        // Only the weeks next to this one are there to slide past.
+        let isNear = !reduceMotion && (showsWeek ? abs(store.weekIndex(for: date) - topWeek) <= 1 : abs(target - reel.topDay) <= 14)
         withAnimation(showsWeek && isNear ? .snappy : nil) { reel.move(to: Double(target), animated: isNear && !showsWeek) }
     }
 }
 
-/// Tap to write, hold to speak.
+/// Half of the knob's cap: tap to write, hold to speak.
 private struct AddKey: View {
     let write: () -> Void
     let speak: () -> Void
@@ -354,12 +366,9 @@ private struct AddKey: View {
 
     var body: some View {
         Image(systemName: "plus")
-            .font(.system(size: 24, weight: .medium))
-            .foregroundStyle(DR.onAccentKey)
-            .frame(width: 60, height: 60)
-            .background { Circle().fill(DR.accentKey).shadow(color: .black.opacity(0.35), radius: 4, y: 2) }
-            .scaleEffect(isTouched ? 0.94 : 1)
-            .contentShape(Circle())
+            .font(.system(size: 34, weight: .medium))
+            .foregroundStyle(DR.accentInk)
+            .onCap(.top, isPressed: isTouched)
             .gesture(DragGesture(minimumDistance: 0)
                 .updating($isTouched) { drag, isTouched, _ in
                     isTouched = isSpeaking || hypot(drag.translation.width, drag.translation.height) < 40
@@ -403,7 +412,7 @@ private struct BarKey: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Circle().fill(lamp ?? DR.rule).frame(width: 6, height: 6)
+            Circle().fill(lamp ?? DR.unlit).frame(width: 6, height: 6)
             title.foregroundStyle(DR.ink)
             if count > 0 { Text(count, format: .number).fontWeight(.bold).foregroundStyle(DR.accentInk).fixedSize() }
         }
@@ -465,6 +474,13 @@ extension EnvironmentValues {
 /// put out the lamp just when it should be lit.
 private struct KeyStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.scaleEffect(configuration.isPressed ? 0.96 : 1)
+        configuration.label.scaleEffect(configuration.isPressed ? 0.92 : 1)
+    }
+}
+
+private struct CapStyle: ButtonStyle {
+    let half: CapHalf
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.onCap(half, isPressed: configuration.isPressed)
     }
 }

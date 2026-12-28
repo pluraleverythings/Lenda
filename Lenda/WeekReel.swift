@@ -20,12 +20,14 @@ struct WeekReel: View, Equatable {
         GeometryReader { proxy in
             TabView(selection: Binding { week } set: { if $0 != week { turn($0) } }) {
                 ForEach(store.weekIndices, id: \.self) { index in
-                    // The pager works out every page there is, seen or not, each time one changes.
-                    if abs(index - week) <= 1 {
-                        WeekPage(store: store, index: index, showsWeekend: showsWeekend, homing: homing,
-                                 bottomInset: proxy.safeAreaInsets.bottom, open: open)
-                    } else {
-                        Color.clear
+                    // The pager works out every page there is, seen or not, each time one changes,
+                    // so only those near have content. That goes inside a page that stays: one
+                    // that is swapped for another during a swipe makes the pager skip a week.
+                    Color.clear.overlay {
+                        if abs(index - week) <= 1 {
+                            WeekPage(store: store, index: index, showsWeekend: showsWeekend, homing: homing,
+                                     bottomInset: proxy.safeAreaInsets.bottom, open: open)
+                        }
                     }
                 }
             }
