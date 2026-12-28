@@ -2,87 +2,81 @@
 
 [![CI](https://github.com/pluraleverythings/lenda/actions/workflows/ci.yml/badge.svg)](https://github.com/pluraleverythings/lenda/actions/workflows/ci.yml)
 
-A smarter iPhone calendar timeline.
+A paper week planner for iPhone.
 
 ## What it does
 
-iCal's week view wastes most of its space on empty hours and forces horizontal
-scrolling to see a whole day. Lenda inverts that:
+Lenda writes your calendar out like a paper agenda: one week per page, every event
+readable, no space spent on empty hours.
 
-- **Day rows stacked vertically**, each day rendered horizontally as a full
-  24-hour track.
-- **No horizontal scrolling.** Every day fits edge-to-edge.
-- **Dynamic hour width.** A time axis is computed from the union of every
-  event in the loaded window. Hours where *no day* has events collapse to a
-  thin tinted strip; busy hours expand to fill the rest. Time stays aligned
-  across rows, so you can scan a column.
-- **Vertical scrolling in both directions.** The view opens with today at the
-  top; scroll up to revisit the recent past, down to look ahead. The loaded
-  range expands lazily as you scroll past either edge.
-- **Month bar across the top.** Tap any month to jump there; the bar
-  highlights/centers the month of whichever day is currently at the top of
-  the viewport.
-- **Today** gets a single warm-orange accent — a thin bar in the day label,
-  the day number, and a 1pt "now" line in the track. Everything else is
-  neutral.
+- **One week fills the screen.** Swipe for the next one, or drag the dial under the header
+  to tune through the year. Tap the dates to jump anywhere within ten years; the **today**
+  key brings you back, and its lamp is lit when you're there.
+- **Times you can scan.** Each time is a badge edged in its calendar's colour: hour large,
+  minutes small, and no minutes on the hour. Back-to-back events have joined badges with
+  a dot where one runs into the next. Overlapping events stack like cards, the earlier
+  one showing from behind for as long as it lasts.
+- **Height follows content.** An empty day is one thin line. Busy days take what they
+  need, and spare room is shared between the days that have something on.
+- **Nothing is hidden.** A full week gets smaller type, then two columns on busy days,
+  then scrolls. There is never a "+3 more".
+- **Today in detail.** Start and end, length, place, a strip showing the day to scale,
+  and a line marking now.
+- **Always current.** Calendar changes appear by themselves. Cancelled events and
+  invitations you declined are left out.
+- **Tap an event** for its details, or **a day number** for the day's events and an
+  on-device summary (iOS 26 with Apple Intelligence).
+
+Lenda only reads calendars. It can't create or edit events yet.
 
 ## Look & feel
 
-Dieter Rams territory: no cards, no shadows, no rounded chips, no gradients.
-Hairline rules separate sections. Events are pale tinted fills with a 2pt
-colored edge bar identifying the source calendar — colour is functional, not
-decorative. The compressed zones are simply a slightly darker surface — no
-hatching, no icons. The single warm accent (Braun-orange) is reserved for
-"today" and "now".
+After Dieter Rams' work for Braun. The page is the casing: warm off-white, or charcoal in
+dark mode. Times sit on it like calculator keys, neutral, with the calendar's colour down
+one edge. Today's strip is a radio dial with an orange needle at now. Lettering is
+Helvetica Neue with small lowercase labels. Orange is reserved for today and now, and
+nothing is there only for decoration. Text follows the system text size.
 
 ## Architecture
 
 ```
 Lenda/
-  LendaApp.swift               @main, wires up CalendarStore + ContentView
-  ContentView.swift            NavigationStack chrome
-  CalendarTimelineView.swift   Top-level layout (month bar + axis + scroll list)
-  MonthBar.swift               Horizontal month strip; tap to jump, auto-tracks visible day
-  DayRowView.swift             One day; renders compressed zones, ticks, packed events, "now" line
-  TimeAxisHeader.swift         Hour labels along the top, aligned with the tracks
-  EventBlock.swift             One event rectangle
-  PermissionView.swift         Calendar access onboarding
+  LendaApp.swift               @main, wires up CalendarStore
+  ContentView.swift            Access states, refresh on activation and day change
+  WeekPlannerView.swift        Header, date picker, one page per week
+  WeekDial.swift               The year as a tuning dial; drag or tap to change week
+  WeekPage.swift               Seven days in one screen; picks the largest type that fits
+  DaySection.swift             One day: compact lines, or today in detail
+  TimeBadge.swift              The time badge and its coloured shape
+  DaySummarySheet.swift        A day's events and its on-device summary
+  PermissionView.swift         Shown when calendar access was refused
 
-  CalendarSource.swift         protocol + plain SourceEvent struct (EventKit-free)
-  EventKitCalendarSource.swift production implementation
-  CalendarStore.swift          @MainActor ObservableObject; owns loaded days + TimeAxis
-  DayBucket.swift              One day's projected events
-  DayEvent.swift               SourceEvent projected onto a single day
-  LanePacker.swift             Greedy lane assignment for overlapping events
-  TimeAxis.swift               Piecewise-linear time-to-x mapping + AxisLayout helper
-  Theme.swift                  Dieter Rams design tokens (DR namespace)
+  CalendarSource.swift         Protocol + plain SourceEvent struct (EventKit-free)
+  EventKitCalendarSource.swift Production implementation
+  SampleCalendarSource.swift   Fixed sample weeks for screenshots (debug builds only)
+  CalendarStore.swift          @MainActor ObservableObject; serves and caches weeks
+  DayBucket.swift              One day's events in reading order
+  DayEvent.swift               A SourceEvent seen from one day, and its time text
+  ClockTime.swift              A time split into hour, minutes and AM/PM
+  EventRow.swift               Which events join or overlap, and how badges stack
+  DayStrip.swift               Scale behind today's strip
+  Theme.swift                  Design tokens (DR namespace)
 ```
 
-The `CalendarSource` protocol is the boundary that keeps EventKit out of the
-rest of the app — and lets `LendaTests` drive `CalendarStore` with a fake.
+`CalendarSource` keeps EventKit out of the rest of the app and lets the tests drive
+`CalendarStore` with a fake. The store asks for one week at a time, which also stays
+clear of EventKit's four-year limit on a single query.
 
-## Tests
-
-`LendaTests` covers the public interfaces of the logic layer:
-
-- `TimeAxisTests` — boundary invariants (0 → 0, 1440 → totalWidth, monotonic),
-  compression behavior across event densities, hour-tick ordering and
-  uniqueness, determinism.
-- `LanePackerTests` — non-overlap on each lane, minimum-lane assignment, lane
-  reuse after a cluster ends, stable start-time ordering.
-- `CalendarStoreTests` — access lifecycle (grant / deny / throw), bucketing
-  by day, multi-day splits, all-day handling, time-axis derivation, lazy
-  range expansion via `ensureLoaded(around:)`, month-bar coverage.
-
-Run with ⌘U in Xcode or `xcodebuild test -scheme Lenda -destination 'platform=iOS Simulator,name=iPhone 15'`.
-
-## Build & run
+## Build, run, test
 
 Requires Xcode 16+. Deployment target: iOS 17.
 
+Open `Lenda.xcodeproj`, pick an iPhone simulator and press ⌘R, or ⌘U for the tests. To
+see it with sample data, add the launch arguments
+
 ```
-open Lenda.xcodeproj
+-sampleCalendar YES -now 2026-12-30T10:20
 ```
 
-Pick an iPhone simulator and ⌘R. Add a few events in the simulator's Calendar
-app first so there's something to render.
+The week of `-now` is typical, the next one very busy, and the one after empty. Add
+`-sampleOffset 1` or `2` to start on the busy or empty one.

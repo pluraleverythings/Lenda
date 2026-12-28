@@ -1,43 +1,43 @@
 import SwiftUI
 
+/// Shown once access has been refused. iOS won't prompt a second time, so the only way
+/// forward is Settings; the store checks again when the app comes back to the front.
 struct PermissionView: View {
-    @EnvironmentObject var store: CalendarStore
+    @EnvironmentObject private var store: CalendarStore
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Calendar access")
-                .font(.system(size: 22, weight: .semibold))
+                .font(DR.type(.title3, .medium))
                 .foregroundStyle(DR.ink)
 
-            Text("Lenda needs to read your iCloud and other calendars to display them in a smarter week view. Events stay on this device.")
-                .font(.system(size: 14))
+            Text("Lenda needs to read your calendars to write out your week. Events stay on this device.")
+                .font(DR.type(.subheadline))
                 .foregroundStyle(DR.inkSecondary)
 
             Button {
-                Task { await store.requestAccessAndLoad() }
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             } label: {
-                Text("Grant access")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                Text("Open Settings")
+                    .font(DR.type(.subheadline, .semibold))
+                    .foregroundStyle(DR.onAccentKey)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(DR.accent)
+                    .padding(.vertical, 12)
+                    .background(DR.accentKey)
             }
             .buttonStyle(.plain)
 
-            if let err = store.lastError {
-                Text(err)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-            }
+            Text("In Settings, find Lenda, open Calendars and choose Full Access.")
+                .font(DR.type(.caption))
+                .foregroundStyle(DR.inkSecondary)
 
-            Text("If you've denied before, enable it in Settings → Privacy & Security → Calendars → Lenda.")
-                .font(.caption2)
-                .foregroundStyle(DR.inkTertiary)
+            if let error = store.lastError {
+                Text(error).font(DR.type(.footnote)).foregroundStyle(.red)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.horizontal, DR.horizontalPadding)
         .padding(.top, 24)
-        .background(DR.surface)
     }
 }

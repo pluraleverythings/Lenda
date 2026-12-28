@@ -11,12 +11,11 @@ final class FakeCalendarSource: CalendarSource {
     var accessOutcome: AccessOutcome = .grant
     var events: [SourceEvent] = []
 
-    private(set) var requestAccessCallCount = 0
-    private(set) var lastQueryWindow: (Date, Date)?
+    var onChange: (() -> Void)?
+    private(set) var refreshCount = 0
     private(set) var queryCount = 0
 
     func requestAccess() async throws -> Bool {
-        requestAccessCallCount += 1
         switch accessOutcome {
         case .grant: return true
         case .deny: return false
@@ -24,9 +23,10 @@ final class FakeCalendarSource: CalendarSource {
         }
     }
 
+    func refresh() { refreshCount += 1 }
+
     func events(from start: Date, to end: Date) -> [SourceEvent] {
         queryCount += 1
-        lastQueryWindow = (start, end)
         return events.filter { $0.start < end && $0.end > start }
     }
 }
@@ -48,6 +48,7 @@ extension SourceEvent {
             end: end,
             isAllDay: isAllDay,
             location: location,
+            calendarName: nil,
             cgColor: nil
         )
     }
@@ -57,6 +58,12 @@ enum TestDate {
     static let calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(identifier: "UTC")!
+        return c
+    }()
+
+    static let mondayCalendar: Calendar = {
+        var c = calendar
+        c.firstWeekday = 2
         return c
     }()
 

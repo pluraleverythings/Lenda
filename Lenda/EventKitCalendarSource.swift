@@ -2,22 +2,32 @@ import Foundation
 import EventKit
 
 final class EventKitCalendarSource: CalendarSource {
+    var onChange: (() -> Void)?
+
     private let store = EKEventStore()
+    private var observer: NSObjectProtocol?
+
+    init() {
+        observer = NotificationCenter.default.addObserver(
+            forName: .EKEventStoreChanged, object: store, queue: .main
+        ) { [weak self] _ in self?.onChange?() }
+    }
+
+    deinit {
+        observer.map(NotificationCenter.default.removeObserver)
+    }
 
     func requestAccess() async throws -> Bool {
-        if #available(iOS 17.0, *) {
-            return try await store.requestFullAccessToEvents()
-        } else {
-            return try await store.requestAccess(to: .event)
-        }
+        try await store.requestFullAccessToEvents()
+    }
+
+    /// Without this, a CalDAV/iCloud account added after launch is silently absent from
+    /// queries. Kept out of `events(from:to:)` because it can itself post a change.
+    func refresh() {
+        store.refreshSourcesIfNecessary()
     }
 
     func events(from start: Date, to end: Date) -> [SourceEvent] {
-        // Force the store to pick up newly-added accounts / recently-synced
-        // calendars; without this a CalDAV/iCloud account added after launch is
-        // silently absent from queries.
-        store.refreshSourcesIfNecessary()
-
         // `calendars: nil` is documented as "all calendars" but in practice
         // quietly skips some subscribed/remote calendars in mixed setups.
         // Enumerate every event-type calendar the app has access to and pass
@@ -26,16 +36,23 @@ final class EventKitCalendarSource: CalendarSource {
         guard !calendars.isEmpty else { return [] }
 
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
-        return store.events(matching: predicate).map { ek in
+        return store.events(matching: predicate).filter(Self.isHappening).map { ek in
             SourceEvent(
-                id: ek.eventIdentifier ?? UUID().uuidString,
+                id: ek.eventIdentifier ?? ek.calendarItemIdentifier,
                 title: ek.title ?? "(No title)",
                 start: ek.startDate,
                 end: ek.endDate,
                 isAllDay: ek.isAllDay,
                 location: ek.location,
+                calendarName: ek.calendar?.title,
                 cgColor: ek.calendar?.cgColor
             )
         }
+    }
+
+    /// Cancelled events and invitations the user declined aren't part of their day.
+    private static func isHappening(_ event: EKEvent) -> Bool {
+        event.status != .canceled
+            && event.attendees?.first(where: \.isCurrentUser)?.participantStatus != .declined
     }
 }

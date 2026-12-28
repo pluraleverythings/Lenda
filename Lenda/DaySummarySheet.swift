@@ -11,7 +11,7 @@ struct DaySummarySheet: View {
 
     private static let titleFmt: DateFormatter = {
         let f = DateFormatter()
-        f.dateFormat = "EEEE, MMM d"
+        f.setLocalizedDateFormatFromTemplate("EEEEMMMd")
         return f
     }()
 
@@ -36,6 +36,7 @@ struct DaySummarySheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(DR.key)
     }
 
     // MARK: - Summary
@@ -45,29 +46,28 @@ struct DaySummarySheet: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 12))
+                    .font(DR.type(.caption))
                     .foregroundStyle(DR.accent)
-                Text("AI summary")
-                    .font(.system(size: 11, weight: .semibold))
+                Text("summary")
+                    .font(DR.type(.caption2, .semibold))
                     .foregroundStyle(DR.inkSecondary)
-                    .textCase(.uppercase)
             }
 
             if let summary {
                 Text(summary)
-                    .font(.system(size: 15))
+                    .font(DR.type(.subheadline))
                     .foregroundStyle(DR.ink)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let errorMessage {
                 Text(errorMessage)
-                    .font(.system(size: 13))
+                    .font(DR.type(.footnote))
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             } else if loading {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Generating…")
-                        .font(.system(size: 13))
+                        .font(DR.type(.footnote))
                         .foregroundStyle(DR.inkSecondary)
                 }
             } else {
@@ -75,11 +75,11 @@ struct DaySummarySheet: View {
                     Task { await generate() }
                 } label: {
                     Text("Generate summary")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .font(DR.type(.subheadline, .semibold))
+                        .foregroundStyle(DR.onAccentKey)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(Capsule().fill(DR.accent))
+                        .background(Capsule().fill(DR.accentKey))
                 }
                 .buttonStyle(.plain)
             }
@@ -91,25 +91,17 @@ struct DaySummarySheet: View {
     @ViewBuilder
     private var eventsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Events")
-                .font(.system(size: 11, weight: .semibold))
+            Text("events")
+                .font(DR.type(.caption2, .semibold))
                 .foregroundStyle(DR.inkSecondary)
-                .textCase(.uppercase)
 
-            if day.allDayEvents.isEmpty, day.timedEvents.isEmpty {
+            if day.events.isEmpty {
                 Text("No events scheduled.")
-                    .font(.system(size: 14))
+                    .font(DR.type(.subheadline))
                     .foregroundStyle(DR.inkSecondary)
             }
-            ForEach(day.allDayEvents) { ev in
-                eventRow(ev, subtitle: "All-day")
-            }
-            ForEach(day.timedEvents.sorted { $0.startMinute < $1.startMinute }) { ev in
-                eventRow(
-                    ev,
-                    subtitle: "\(TimeAxis.hourLabel(ev.startMinute))–\(TimeAxis.hourLabel(ev.endMinute))"
-                        + (ev.location.flatMap { $0.isEmpty ? nil : " · \($0)" } ?? "")
-                )
+            ForEach(day.events) { ev in
+                eventRow(ev, subtitle: [ev.spanText, ev.location].compactMap { $0 }.joined(separator: " · "))
             }
         }
     }
@@ -118,11 +110,10 @@ struct DaySummarySheet: View {
         HStack(alignment: .top, spacing: 8) {
             Rectangle().fill(ev.color).frame(width: 3, height: 28)
             VStack(alignment: .leading, spacing: 0) {
-                Text(ev.title).font(.system(size: 14)).foregroundStyle(DR.ink)
+                Text(ev.title).font(DR.type(.subheadline)).foregroundStyle(DR.ink)
                 Text(subtitle)
-                    .font(.system(size: 12))
+                    .font(DR.type(.caption))
                     .foregroundStyle(DR.inkSecondary)
-                    .lineLimit(1)
             }
             Spacer(minLength: 0)
         }

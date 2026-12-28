@@ -1,42 +1,88 @@
-import Foundation
 import SwiftUI
 
-/// A `SourceEvent` projected onto a single day's minute axis (0...1440).
-/// Multi-day events become one `DayEvent` per day they touch, with start/end clamped
-/// to that day.
+/// A `SourceEvent` as seen from one day. Multi-day events become one `DayEvent` per day
+/// they touch. `start` and `end` stay the event's real dates; `day` says which part of
+/// it this entry is about.
 struct DayEvent: Identifiable, Equatable {
     let id: String
     let title: String
     let start: Date
     let end: Date
+    let day: DateInterval
     let color: Color
     let isAllDay: Bool
     let location: String?
-    let startMinute: Int
-    let endMinute: Int
+    let calendarName: String?
 
-    /// Project a `SourceEvent` onto a day window. Returns nil if the event doesn't
-    /// intersect the window.
-    static func project(_ source: SourceEvent, into dayStart: Date, dayEnd: Date) -> DayEvent? {
-        guard source.start < dayEnd, source.end > dayStart else { return nil }
-        let clampedStart = max(source.start, dayStart)
-        let clampedEnd = min(source.end, dayEnd)
-        let dayLengthMinutes = Int(dayEnd.timeIntervalSince(dayStart) / 60)
-        let rawStart = Int(clampedStart.timeIntervalSince(dayStart) / 60)
-        let rawEnd = Int(clampedEnd.timeIntervalSince(dayStart) / 60)
-        let s = max(0, min(dayLengthMinutes, rawStart))
-        let e = max(s + 5, min(dayLengthMinutes, rawEnd))
-        let color: Color = source.cgColor.map(Color.init(cgColor:)) ?? Color.gray
+    /// Returns nil if the event doesn't touch the day.
+    static func project(_ source: SourceEvent, onto day: DateInterval) -> DayEvent? {
+        // The second half keeps zero-length events that sit exactly on midnight.
+        guard source.start < day.end,
+              source.end > day.start || source.start >= day.start else { return nil }
         return DayEvent(
-            id: "\(source.id)#\(Int(dayStart.timeIntervalSince1970))",
+            // Occurrences of a recurring event share an identifier, so the start is part of it.
+            id: "\(source.id)#\(source.start.timeIntervalSince1970)#\(day.start.timeIntervalSince1970)",
             title: source.title,
-            start: clampedStart,
-            end: clampedEnd,
-            color: color,
+            start: source.start,
+            end: source.end,
+            day: day,
+            color: source.cgColor.map(Color.init(cgColor:)) ?? .gray,
             isAllDay: source.isAllDay,
-            location: source.location,
-            startMinute: s,
-            endMinute: e
+            location: source.location.flatMap { $0.isEmpty ? nil : $0 },
+            calendarName: source.calendarName
         )
     }
+
+    var startsEarlier: Bool { start < day.start }
+    /// Runs through the whole day, whether or not it was entered as all-day.
+    var coversDay: Bool { isAllDay || (start <= day.start && end >= day.end) }
+
+    /// Back to back: `next` starts the moment this one ends.
+    func leads(into next: DayEvent) -> Bool {
+        !coversDay && !next.coversDay && end > start && end == next.start
+    }
+
+    // MARK: - Text
+
+    func timeText(_ style: Date.FormatStyle = .clockTime) -> String {
+        if coversDay { return String(localized: "All day") }
+        if startsEarlier { return String(localized: "until \(end.formatted(style))") }
+        if end <= start { return start.formatted(style) }
+        if end.timeIntervalSince(start) >= 86_400 {
+            return String(localized: "from \(start.formatted(style))")
+        }
+        return "\(start.formatted(style))–\(end.formatted(style))"
+    }
+
+    /// For detail views: `timeText`, or the full span when it runs over several days.
+    var spanText: String {
+        let last = max(start, end.addingTimeInterval(-1))    // all-day events end at midnight
+        guard start < day.start || last >= day.end else { return timeText() }
+        return isAllDay
+            ? Date.IntervalFormatStyle(date: .abbreviated, time: .omitted).format(start..<last)
+            : Date.IntervalFormatStyle(date: .abbreviated, time: .shortened).format(start..<end)
+    }
+
+    /// "15m", "1h 30m". Nil when the length says nothing useful about this day.
+    var durationText: String? {
+        guard !coversDay, !startsEarlier, end > start else { return nil }
+        return Duration.seconds(end.timeIntervalSince(start))
+            .formatted(.units(allowed: [.days, .hours, .minutes], width: .narrow))
+    }
+}
+
+extension FormatStyle where Self == Date.FormatStyle {
+    static var clockTime: Date.FormatStyle { clockTime(in: .autoupdatingCurrent) }
+
+    /// Hours and minutes, following the user's 12/24-hour setting. 24-hour times are
+    /// padded ("09:30") so they line up in a column; `.shortened` leaves the zero out.
+    static func clockTime(in locale: Locale) -> Date.FormatStyle {
+        return Date.FormatStyle(locale: locale)
+            .hour(locale.uses24HourClock ? .twoDigits(amPM: .abbreviated) : .defaultDigits(amPM: .abbreviated))
+            .minute(.twoDigits)
+    }
+}
+
+extension Locale {
+    var uses24HourClock: Bool { [.zeroToTwentyThree, .oneToTwentyFour].contains(hourCycle) }
 }

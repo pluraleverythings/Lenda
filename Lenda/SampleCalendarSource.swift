@@ -1,0 +1,135 @@
+#if DEBUG
+import CoreGraphics
+import Foundation
+
+/// Deterministic calendar for screenshots and manual checks, so the UI can be judged
+/// without touching a real calendar. Launch with
+/// `-sampleCalendar YES -now 2026-12-30T10:20`.
+///
+/// Relative to the week of `now`: this week is typical, next week is very busy, the one
+/// after is empty, and every other week only has a weekday standup. Add `-sampleOffset 1`
+/// to make this week the busy one, or `2` for the empty one.
+final class SampleCalendarSource: CalendarSource {
+    /// Also on while unit tests run, so the host app never raises the calendar prompt.
+    static var isRequested: Bool {
+        UserDefaults.standard.bool(forKey: "sampleCalendar")
+            || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
+    /// The `-now` launch argument, read as local time.
+    static var requestedNow: Date? {
+        guard let text = UserDefaults.standard.string(forKey: "now") else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        return formatter.date(from: text)
+    }
+
+    private let calendar = Calendar.current
+    private let thisWeek: Date
+
+    private let offset: Int
+
+    init(now: Date, offset: Int = UserDefaults.standard.integer(forKey: "sampleOffset")) {
+        self.offset = offset
+        thisWeek = Calendar.current.dateInterval(of: .weekOfYear, for: now)!.start
+    }
+
+    var onChange: (() -> Void)?
+    func requestAccess() async throws -> Bool { true }
+    func refresh() {}
+
+    func events(from start: Date, to end: Date) -> [SourceEvent] {
+        var result: [SourceEvent] = []
+        var week = calendar.dateInterval(of: .weekOfYear, for: start)!.start
+        while week < end {
+            result += events(inWeek: week)
+            week = calendar.date(byAdding: .weekOfYear, value: 1, to: week)!
+        }
+        return result.filter { $0.start < end && $0.end > start }
+    }
+
+    // MARK: - Weeks
+
+    private static let work = CGColor(red: 0.16, green: 0.45, blue: 0.80, alpha: 1)
+    private static let home = CGColor(red: 0.20, green: 0.60, blue: 0.36, alpha: 1)
+    private static let family = CGColor(red: 0.62, green: 0.30, blue: 0.68, alpha: 1)
+
+    private func events(inWeek week: Date) -> [SourceEvent] {
+        switch (calendar.dateComponents([.weekOfYear], from: thisWeek, to: week).weekOfYear ?? 0) + offset {
+        case 0: return typical(week)
+        case 1: return busy(week)
+        case 2: return []
+        default: return standups(week)
+        }
+    }
+
+    private func standups(_ week: Date) -> [SourceEvent] {
+        (0..<5).map { timed(week, $0, "09:00", "09:15", "Standup", Self.work) }
+    }
+
+    private func typical(_ week: Date) -> [SourceEvent] {
+        standups(week) + [
+            timed(week, 0, "14:30", "15:15", "Dentist", Self.home, at: "12 High Street"),
+            allDay(week, 1, days: 1, "Anna's birthday", Self.family),
+            timed(week, 1, "19:30", "22:00", "Dinner with Luca", Self.home, at: "Trattoria Nove"),
+            timed(week, 2, "11:00", "12:30", "Design review", Self.work, at: "Room 4"),
+            timed(week, 2, "12:00", "12:45", "Lunch with Sam", Self.home),
+            timed(week, 2, "15:00", "15:30", "1:1", Self.work),
+            timed(week, 2, "15:30", "16:15", "Hiring debrief", Self.work),
+            timed(week, 2, "16:15", "17:00", "School run", Self.family),
+            timed(week, 2, "18:30", "19:45", "Climbing", Self.home, at: "The Arch"),
+            timed(week, 3, "10:00", "13:00", "Ski trip packing", Self.home),
+            timed(week, 3, "10:30", "11:00", "Call the bank", Self.work),
+            timed(week, 3, "12:00", "14:00", "Lunch at Rosa's", Self.family),
+            timed(week, 3, "21:00", "26:00", "New Year's Eve party", Self.family),
+            allDay(week, 4, days: 1, "New Year's Day", Self.family),
+            timed(week, 5, "09:30", "11:00",
+                  "Parent and teacher planning meeting for the spring school trip", Self.family)
+        ]
+    }
+
+    private func busy(_ week: Date) -> [SourceEvent] {
+        let slots = [("09:00", "09:15", "Standup"), ("09:15", "10:15", "Hiring sync"),
+                     ("10:30", "11:30", "Roadmap review"), ("11:00", "12:00", "Vendor call"),
+                     ("13:00", "13:30", "1:1 with Priya"), ("14:00", "15:00", "Budget planning"),
+                     ("15:30", "16:15", "Customer interview"), ("17:00", "17:30", "Wrap-up")]
+        var result = [allDay(week, 0, days: 3, "Offsite", Self.work)]
+        for day in 0..<5 {
+            result += slots.map { timed(week, day, $0.0, $0.1, $0.2, Self.work) }
+        }
+        result += [timed(week, 5, "10:00", "11:00", "Football", Self.family),
+                   timed(week, 5, "20:00", "22:30", "Cinema", Self.home),
+                   timed(week, 6, "12:30", "15:00", "Lunch at Nonna's", Self.family)]
+        return result
+    }
+
+    // MARK: - Builders
+
+    private static func name(of color: CGColor) -> String {
+        color == work ? "Work" : color == home ? "Home" : "Family"
+    }
+
+    /// `HH:mm` on the given day of the week; hours past 24 fall on the next day.
+    private func date(_ week: Date, _ day: Int, _ time: String) -> Date {
+        let parts = time.split(separator: ":").compactMap { Int($0) }
+        let start = calendar.date(byAdding: .day, value: day + parts[0] / 24, to: week)!
+        return calendar.date(bySettingHour: parts[0] % 24, minute: parts[1], second: 0, of: start)!
+    }
+
+    private func timed(_ week: Date, _ day: Int, _ start: String, _ end: String,
+                       _ title: String, _ color: CGColor, at location: String? = nil) -> SourceEvent {
+        let from = date(week, day, start)
+        return SourceEvent(id: "\(title)-\(from.timeIntervalSince1970)", title: title,
+                           start: from, end: date(week, day, end),
+                           isAllDay: false, location: location, calendarName: Self.name(of: color), cgColor: color)
+    }
+
+    private func allDay(_ week: Date, _ day: Int, days: Int, _ title: String, _ color: CGColor) -> SourceEvent {
+        let from = date(week, day, "00:00")
+        return SourceEvent(id: "\(title)-\(from.timeIntervalSince1970)", title: title,
+                           start: from, end: calendar.date(byAdding: .day, value: days, to: from)!,
+                           isAllDay: true, location: nil, calendarName: Self.name(of: color), cgColor: color)
+    }
+}
+#endif

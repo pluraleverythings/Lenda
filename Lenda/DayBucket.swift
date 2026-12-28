@@ -1,12 +1,21 @@
 import Foundation
 
-/// One calendar day, with its events projected to a day-relative minute axis.
+/// One calendar day and what is on it, in reading order: whole-day events, then by time.
 struct DayBucket: Identifiable, Equatable {
-    let id: Date           // start-of-day timestamp; stable across reloads
-    let date: Date
-    let events: [DayEvent]
-    let isToday: Bool
+    let interval: DateInterval
+    let allDayEvents: [DayEvent]
+    let timedEvents: [DayEvent]
 
-    var allDayEvents: [DayEvent] { events.filter { $0.isAllDay } }
-    var timedEvents: [DayEvent] { events.filter { !$0.isAllDay } }
+    var id: Date { interval.start }
+    var date: Date { interval.start }
+    var events: [DayEvent] { allDayEvents + timedEvents }
+
+    init(interval: DateInterval, sources: [SourceEvent]) {
+        self.interval = interval
+        let events = sources
+            .compactMap { DayEvent.project($0, onto: interval) }
+            .sorted { ($0.start, $0.end, $0.title) < ($1.start, $1.end, $1.title) }
+        allDayEvents = events.filter(\.coversDay)
+        timedEvents = events.filter { !$0.coversDay }
+    }
 }

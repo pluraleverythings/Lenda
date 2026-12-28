@@ -46,7 +46,7 @@ struct AppleFoundationSummaryService: SummaryService {
         let dayFmt = DateFormatter()
         dayFmt.dateStyle = .full
         var lines = ["Date: \(dayFmt.string(from: day.date))"]
-        if day.allDayEvents.isEmpty, day.timedEvents.isEmpty {
+        if day.events.isEmpty {
             lines.append("No events scheduled.")
             return lines.joined(separator: "\n")
         }
@@ -58,12 +58,9 @@ struct AppleFoundationSummaryService: SummaryService {
         }
         if !day.timedEvents.isEmpty {
             lines.append("Timed events:")
-            let sorted = day.timedEvents.sorted { $0.startMinute < $1.startMinute }
-            for ev in sorted {
-                let start = TimeAxis.hourLabel(ev.startMinute)
-                let end = TimeAxis.hourLabel(ev.endMinute)
-                var line = "- \(ev.title) (\(start)–\(end))"
-                if let loc = ev.location, !loc.isEmpty {
+            for ev in day.timedEvents {
+                var line = "- \(ev.title) (\(ev.timeText()))"
+                if let loc = ev.location {
                     line += " at \(loc)"
                 }
                 lines.append(line)

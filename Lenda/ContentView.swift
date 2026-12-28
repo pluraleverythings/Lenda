@@ -1,37 +1,28 @@
 import SwiftUI
 
 struct ContentView: View {
-    @EnvironmentObject var store: CalendarStore
+    @EnvironmentObject private var store: CalendarStore
+    @Environment(\.scenePhase) private var scenePhase
+
+    private let dayChanged = NotificationCenter.default
+        .publisher(for: .NSCalendarDayChanged)
+        .receive(on: RunLoop.main)
 
     var body: some View {
-        NavigationStack {
-            CalendarTimelineView()
-                .navigationTitle("Lenda")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(DR.surface, for: .navigationBar)
-                .toolbarBackground(.visible, for: .navigationBar)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button {
-                            store.jumpToToday()
-                        } label: {
-                            Text("Today")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(DR.ink)
-                        }
-                        .disabled(store.access != .granted)
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            store.reload()
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
-                                .foregroundStyle(DR.ink)
-                        }
-                        .disabled(store.access != .granted)
-                    }
-                }
+        Group {
+            switch store.access {
+            case .unknown: ProgressView().controlSize(.large)
+            case .denied: PermissionView()
+            case .granted: WeekPlannerView(store: store)
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DR.surface.ignoresSafeArea())
         .tint(DR.accent)
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            guard phase == .active else { return }
+            Task { await store.becameActive() }
+        }
+        .onReceive(dayChanged) { _ in store.dayChanged() }
     }
 }

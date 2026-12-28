@@ -1,9 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// View-facing calendar state. Talks to any `CalendarSource`. Holds a contiguous range
-/// of `DayBucket`s; the range expands outward as the user scrolls past its edges or
-/// jumps to a month outside it.
+/// View-facing calendar state. Serves one week at a time from any `CalendarSource`,
+/// addressed by a page index: 0 is the week the app was launched in.
 @MainActor
 final class CalendarStore: ObservableObject {
     enum AccessState: Equatable {
@@ -13,161 +12,96 @@ final class CalendarStore: ObservableObject {
     }
 
     @Published private(set) var access: AccessState = .unknown
-    @Published private(set) var days: [DayBucket] = []
-    @Published private(set) var timeAxis: TimeAxis = TimeAxis.build(from: [])
-    @Published var lastError: String?
-    /// Bumped whenever something asks the timeline to scroll back to today (e.g.,
-    /// the Today toolbar button). The view watches this with onChange.
-    @Published var jumpToTodayTrigger: UUID = UUID()
+    @Published private(set) var lastError: String?
+    /// Start of the current day. Moves on when the day changes.
+    @Published private(set) var today: Date
 
-    let today: Date
-    private(set) var rangeStart: Date
-    private(set) var rangeEnd: Date    // exclusive
+    /// Ten years either way.
+    let weekIndices = -520...520
+    let calendar: Calendar
+    let now: () -> Date
 
     private let source: CalendarSource
-    private let calendar: Calendar
-    private let initialPastDays: Int
-    private let initialFutureDays: Int
-    private let expansionPadDays: Int
-
-    /// Hard bounds on how far the loaded range may extend from `today`. A safety net so a
-    /// stray expansion can never run the range off to absurd dates and build tens of
-    /// thousands of day buckets (which wedges the main thread).
-    private let maxPastDays = 366 * 10
-    private let maxFutureDays = 366 * 10
+    private let launchDate: Date
+    private var weeks: [Int: [DayBucket]] = [:]
 
     init(source: CalendarSource = EventKitCalendarSource(),
-         calendar: Calendar = .current,
-         today: Date = Date(),
-         initialPastDays: Int = 30,
-         initialFutureDays: Int = 60,
-         expansionPadDays: Int = 30) {
+         calendar: Calendar = .autoupdatingCurrent,
+         now: @escaping () -> Date = Date.init) {
         self.source = source
         self.calendar = calendar
-        let startOfToday = calendar.startOfDay(for: today)
-        self.today = startOfToday
-        self.initialPastDays = initialPastDays
-        self.initialFutureDays = initialFutureDays
-        self.expansionPadDays = expansionPadDays
-        self.rangeStart = calendar.date(byAdding: .day, value: -initialPastDays, to: startOfToday)
-            ?? startOfToday
-        self.rangeEnd = calendar.date(byAdding: .day, value: initialFutureDays, to: startOfToday)
-            ?? startOfToday
+        self.now = now
+        launchDate = now()
+        today = calendar.startOfDay(for: launchDate)
+        source.onChange = { [weak self] in
+            MainActor.assumeIsolated { self?.invalidate() }
+        }
     }
 
     // MARK: - Lifecycle
 
-    func requestAccessAndLoad() async {
+    /// Call whenever the app comes to the front, including at launch.
+    func becameActive() async {
+        dayChanged()
         do {
-            let granted = try await source.requestAccess()
-            self.access = granted ? .granted : .denied
-            if granted { reload() }
+            let state: AccessState = try await source.requestAccess() ? .granted : .denied
+            lastError = nil
+            if access != state { access = state }
         } catch {
-            self.access = .denied
-            self.lastError = error.localizedDescription
+            // A hiccup on the way back in is no reason to take away a planner that works.
+            if access != .granted { access = .denied }
+            lastError = error.localizedDescription
         }
-    }
-
-    /// For tests and a manual refresh control. Skips the access prompt; assumes granted.
-    func loadAssumingAccess() {
-        self.access = .granted
-        reload()
-    }
-
-    func reload() {
         guard access == .granted else { return }
-        load(from: rangeStart, to: rangeEnd)
+        source.refresh()
+        invalidate()
     }
 
-    // MARK: - Range expansion
-
-    /// Ensure the loaded range covers `date` and a padding window on either side. No-op
-    /// if the date is already comfortably inside the range.
-    func ensureLoaded(around date: Date) {
-        guard access == .granted else { return }
-        let target = calendar.startOfDay(for: date)
-        let rawStart = calendar.date(byAdding: .day, value: -expansionPadDays, to: target) ?? target
-        let rawEnd = calendar.date(byAdding: .day, value: expansionPadDays + 1, to: target) ?? target
-
-        let floor = calendar.date(byAdding: .day, value: -maxPastDays, to: today) ?? today
-        let ceiling = calendar.date(byAdding: .day, value: maxFutureDays, to: today) ?? today
-        let wantStart = max(rawStart, floor)
-        let wantEnd = min(rawEnd, ceiling)
-
-        var changed = false
-        if wantStart < rangeStart { rangeStart = wantStart; changed = true }
-        if wantEnd > rangeEnd { rangeEnd = wantEnd; changed = true }
-        if changed { reload() }
+    func dayChanged() {
+        let current = calendar.startOfDay(for: now())
+        if current != today { today = current }
     }
 
-    // MARK: - Lookups for the view layer
-
-    func dayBucket(for date: Date) -> DayBucket? {
-        let startOfDay = calendar.startOfDay(for: date)
-        return days.first(where: { $0.id == startOfDay })
+    private func invalidate() {
+        weeks.removeAll()
+        objectWillChange.send()
     }
 
-    /// First-day-of-month dates spanning the bar's full reachable window — not just
-    /// what's currently event-loaded. The bar is virtually scrollable across the
-    /// whole ±10 years; tapping a month triggers `ensureLoaded` for its days.
-    var monthsInRange: [Date] {
-        let pastMonths = 12 * 10
-        let futureMonths = 12 * 10
-        let start = calendar.date(byAdding: .month, value: -pastMonths, to: today) ?? today
-        let end = calendar.date(byAdding: .month, value: futureMonths + 1, to: today) ?? today
-        var months: [Date] = []
-        var cursor = calendar.dateInterval(of: .month, for: start)?.start ?? start
-        let endMonth = calendar.dateInterval(of: .month, for: end)?.start ?? end
-        while cursor < endMonth {
-            months.append(cursor)
-            guard let next = calendar.date(byAdding: .month, value: 1, to: cursor) else { break }
-            cursor = next
+    // MARK: - Weeks
+
+    /// The page holding `date`, limited to the pages that exist.
+    func weekIndex(for date: Date) -> Int {
+        // Rounded, because a clock change makes some weeks an hour short or long.
+        let distance = weekStart(containing: date).timeIntervalSince(weekStart(containing: launchDate))
+        let weeks = Int((distance / (7 * 86_400)).rounded())
+        return min(weekIndices.upperBound, max(weekIndices.lowerBound, weeks))
+    }
+
+    func weekStart(at index: Int) -> Date {
+        let first = weekStart(containing: launchDate)
+        return startOfDay(calendar.date(byAdding: .weekOfYear, value: index, to: first) ?? first)
+    }
+
+    /// The seven days of a week. Loaded on first use and kept until something changes.
+    func days(inWeek index: Int) -> [DayBucket] {
+        guard access == .granted else { return [] }
+        if let cached = weeks[index] { return cached }
+
+        let first = weekStart(at: index)
+        let bounds = (0...7).map { startOfDay(calendar.date(byAdding: .day, value: $0, to: first) ?? first) }
+        let events = source.events(from: bounds[0], to: bounds[7])
+        let days = (0..<7).map {
+            DayBucket(interval: DateInterval(start: bounds[$0], end: bounds[$0 + 1]), sources: events)
         }
-        return months
+        weeks[index] = days
+        return days
     }
 
-    /// Signal the view to scroll back to today.
-    func jumpToToday() {
-        jumpToTodayTrigger = UUID()
-    }
+    /// Where clocks change at midnight, a day can start at 01:00. Adding days to such a
+    /// start keeps the 01:00, so every computed day goes through here.
+    private func startOfDay(_ date: Date) -> Date { calendar.startOfDay(for: date) }
 
-    // MARK: - Loading
-
-    private func load(from start: Date, to end: Date) {
-        let raw = source.events(from: start, to: end)
-        var buckets: [DayBucket] = []
-        var cursor = start
-        while cursor < end {
-            let next = calendar.date(byAdding: .day, value: 1, to: cursor)
-                ?? cursor.addingTimeInterval(86_400)
-            let projected = raw.compactMap { DayEvent.project($0, into: cursor, dayEnd: next) }
-            buckets.append(DayBucket(
-                id: cursor,
-                date: cursor,
-                events: projected,
-                isToday: cursor == today
-            ))
-            cursor = next
-        }
-        self.days = buckets
-        self.timeAxis = buildAxis(from: buckets)
-    }
-
-    private func buildAxis(from buckets: [DayBucket]) -> TimeAxis {
-        var counts = Array(repeating: 0, count: 24)
-        for bucket in buckets {
-            for event in bucket.timedEvents {
-                let s = max(0, min(1440, event.startMinute))
-                let e = max(s + 1, min(1440, event.endMinute))
-                let startHour = min(23, s / 60)
-                let endHour = min(23, (e - 1) / 60)
-                for h in startHour...endHour { counts[h] += 1 }
-            }
-        }
-        // An empty calendar gets a business-hours bias so the axis is still meaningful.
-        if !counts.contains(where: { $0 > 0 }) {
-            for h in 7..<22 { counts[h] = 1 }
-        }
-        return TimeAxis.build(from: counts)
+    private func weekStart(containing date: Date) -> Date {
+        calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
     }
 }
