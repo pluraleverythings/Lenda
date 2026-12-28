@@ -5,4 +5,4 @@
 git_url ENV.fetch("MATCH_GIT_URL", "")
 storage_mode "git"
 type "appstore"
-app_identifier ENV.fetch("APP_IDENTIFIER", "com.lenda.Lenda")
+app_identifier ENV.fetch("APP_IDENTIFIER", "com.lancetta.lancetta")

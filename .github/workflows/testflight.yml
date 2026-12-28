@@ -33,7 +33,7 @@ jobs:
       MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
       MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
       MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
-      APP_IDENTIFIER: ${{ vars.APP_IDENTIFIER || 'com.lenda.Lenda' }}
+      APP_IDENTIFIER: ${{ vars.APP_IDENTIFIER || 'com.lancetta.lancetta' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
