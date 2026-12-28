@@ -26,13 +26,14 @@ final class FakeCalendarSource: CalendarSource {
 
     func refresh() { refreshCount += 1 }
 
-    var writableCalendars = [WritableCalendar(id: "home", title: "Home", cgColor: nil)]
+    var calendars: [EventCalendar] { writableCalendars }
+    var writableCalendars = [EventCalendar(id: "home", title: "Home", cgColor: nil)]
     var writeError: Error?
 
     func add(_ event: NewEvent) throws -> SavedEvent {
         if let writeError { throw writeError }
         let new = SourceEvent.make(title: event.title, start: event.slot.start, end: event.slot.end,
-                                   isAllDay: event.slot.isAllDay, location: event.location)
+                                   isAllDay: event.slot.isAllDay, location: event.location, calendar: event.calendarID)
         events.append(new)
         return SavedEvent(id: new.id, event: event)
     }
@@ -75,6 +76,7 @@ extension SourceEvent {
             end: end,
             isAllDay: isAllDay,
             location: location,
+            calendarID: calendar,
             calendarName: calendar,
             cgColor: color,
             isReadOnly: isReadOnly

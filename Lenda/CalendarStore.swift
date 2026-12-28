@@ -19,6 +19,14 @@ final class CalendarStore: ObservableObject {
     @Published var outline: Outline?
     /// The event whose own screen is open.
     @Published private(set) var opened: DayEvent?
+    /// By identifier. Their events are left out everywhere.
+    @Published private(set) var hiddenCalendars: Set<String> {
+        didSet { settings.set(hiddenCalendars.sorted(), forKey: "hiddenCalendars") }
+    }
+    /// The one shown or hidden last, kept at hand to do so again.
+    @Published private(set) var quickCalendar: String? {
+        didSet { settings.set(quickCalendar, forKey: "quickCalendar") }
+    }
     /// Start of the current day. Moves on when the day changes.
     @Published private(set) var today: Date
 
@@ -29,14 +37,19 @@ final class CalendarStore: ObservableObject {
     let now: () -> Date
 
     private let source: CalendarSource
+    private let settings: UserDefaults
     /// Year, month and day, so that week 0 stays the same week in another time zone.
     private let launchDay: DateComponents
     private var weeks: [Int: [DayBucket]] = [:]
 
     init(source: CalendarSource = EventKitCalendarSource(),
          calendar: Calendar = .autoupdatingCurrent,
-         now: @escaping () -> Date = Date.init) {
+         now: @escaping () -> Date = Date.init,
+         settings: UserDefaults = .standard) {
         self.source = source
+        self.settings = settings
+        hiddenCalendars = Set(settings.stringArray(forKey: "hiddenCalendars") ?? [])
+        quickCalendar = settings.string(forKey: "quickCalendar")
         self.calendar = calendar
         self.now = now
         let today = calendar.startOfDay(for: now())
@@ -77,12 +90,31 @@ final class CalendarStore: ObservableObject {
         objectWillChange.send()
     }
 
+    // MARK: - Calendars
+
+    var calendars: [EventCalendar] { source.calendars }
+
+    func toggle(_ calendar: EventCalendar) {
+        if hiddenCalendars.remove(calendar.id) == nil { hiddenCalendars.insert(calendar.id) }
+        quickCalendar = calendar.id
+        invalidate()
+    }
+
+    func showAllCalendars() {
+        hiddenCalendars = []
+        invalidate()
+    }
+
     // MARK: - Adding
 
-    var writableCalendars: [WritableCalendar] { source.writableCalendars }
+    var writableCalendars: [EventCalendar] { source.writableCalendars }
+
+    /// The hidden calendar that the last event added made visible.
+    private var broughtOut: String?
 
     func add(_ event: NewEvent) throws {
         lastAdded = try source.add(event)
+        broughtOut = hiddenCalendars.remove(event.calendarID)    // what was just added has to be in sight
         invalidate()    // the source's own notice may take a while
     }
 
@@ -91,6 +123,7 @@ final class CalendarStore: ObservableObject {
         guard let saved = lastAdded else { return }
         try source.remove(saved)
         lastAdded = nil
+        if let broughtOut { hiddenCalendars.insert(broughtOut) }
         invalidate()
     }
 
@@ -157,12 +190,14 @@ final class CalendarStore: ObservableObject {
         return weeks[index] ?? []
     }
 
-    /// The year dial shows months at once, so weeks are fetched eight to a query.
+    /// The year knob shows months at once, so weeks are fetched eight to a query.
     private func load(blockHolding index: Int) {
         let size = 8
         let first = Int((Double(index) / Double(size)).rounded(.down)) * size
         // A second early, or a zero-length event right at the start could be left out.
         let events = source.events(from: weekStart(at: first) - 1, to: weekStart(at: first + size)).withoutMirrored
+            // After that, or hiding a calendar would bring out the "Busy" copies of it.
+            .filter { !hiddenCalendars.contains($0.calendarID ?? "") }
         for week in first..<first + size {
             let start = weekStart(at: week)
             let bounds = (0...7).map { startOfDay(calendar.date(byAdding: .day, value: $0, to: start) ?? start) }

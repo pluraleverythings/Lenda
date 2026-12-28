@@ -185,7 +185,7 @@ struct EventComposer: View {
         let end = draft.reader.calendar.date(byAdding: .day, value: 1, to: start) ?? slot.end
         return DayEvent.project(
             SourceEvent(id: "draft", title: draft.title, start: slot.start, end: slot.end, isAllDay: slot.isAllDay,
-                        location: draft.place, calendarName: draft.calendar?.title, cgColor: draft.calendar?.cgColor,
+                        location: draft.place, calendarID: draft.calendar?.id, calendarName: draft.calendar?.title, cgColor: draft.calendar?.cgColor,
                         isReadOnly: false),
             onto: DateInterval(start: start, end: end))
     }

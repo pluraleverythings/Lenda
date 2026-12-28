@@ -243,6 +243,34 @@ final class CalendarStoreTests: XCTestCase {
         XCTAssertEqual(store.days(inWeek: 0).map(\.allDayEvents.count), [0, 1, 0, 0, 0, 0, 0])
     }
 
+    func test_hidingACalendar_leavesItOut_isRemembered_andEndsWhenAddingToIt() async throws {
+        let settings = UserDefaults(suiteName: "CalendarStoreTests")!
+        settings.removePersistentDomain(forName: "CalendarStoreTests")
+        let source = FakeCalendarSource()
+        let slot = dinner().slot
+        source.events = [.make(title: "Plan", start: slot.start, end: slot.end, calendar: "home"),
+                         .make(title: "Busy", start: slot.start, end: slot.end, isReadOnly: true, calendar: "copy")]
+        func store() async -> CalendarStore {
+            let store = CalendarStore(source: source, calendar: TestDate.mondayCalendar, now: { TestDate.referenceToday }, settings: settings)
+            await store.becameActive()
+            return store
+        }
+        func titles(_ store: CalendarStore) -> [String] { store.days(inWeek: 0)[1].events.map(\.title) }
+
+        let first = await store()
+        XCTAssertEqual(titles(first), ["Plan"])
+        first.toggle(source.calendars[0])
+        XCTAssertEqual(titles(first), [], "nor its availability copy")
+
+        let second = await store()
+        XCTAssertEqual(titles(second), [])
+        XCTAssertEqual(second.quickCalendar, "home")
+        try second.add(dinner())
+        XCTAssertEqual(titles(second).count, 2)
+        try second.undoAdd()
+        XCTAssertEqual(titles(second), [], "undoing hides it again")
+    }
+
     func test_aWeeksMainDay_isTodayOrTheFirstShown() async {
         let store = CalendarStore(source: FakeCalendarSource(), calendar: TestDate.calendar,
                                   now: { TestDate.referenceToday })

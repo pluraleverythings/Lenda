@@ -10,6 +10,7 @@ struct SourceEvent: Equatable {
     let end: Date
     let isAllDay: Bool
     let location: String?
+    let calendarID: String?
     let calendarName: String?
     let cgColor: CGColor?
     /// In a calendar the user can't change, such as a subscription.
@@ -62,8 +63,7 @@ struct SavedEvent: Equatable {
     let event: NewEvent
 }
 
-/// A calendar that events can be added to.
-struct WritableCalendar: Identifiable, Equatable {
+struct EventCalendar: Identifiable, Equatable {
     let id: String
     let title: String
     let cgColor: CGColor?
@@ -89,8 +89,9 @@ protocol CalendarSource: AnyObject {
     /// Ask the provider to look for new accounts and calendars. May lead to `onChange`.
     func refresh()
     func events(from start: Date, to end: Date) -> [SourceEvent]
-    /// The user's default calendar comes first.
-    var writableCalendars: [WritableCalendar] { get }
+    var calendars: [EventCalendar] { get }
+    /// Those that events can be added to, the user's default first.
+    var writableCalendars: [EventCalendar] { get }
     func add(_ event: NewEvent) throws -> SavedEvent
     /// Removes that one event, or throws and removes nothing.
     func remove(_ saved: SavedEvent) throws

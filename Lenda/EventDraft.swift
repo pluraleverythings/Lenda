@@ -7,7 +7,7 @@ final class EventDraft: ObservableObject {
     private(set) var reader: EventReader
     private let clock: () -> Date
     let voice = VoiceInput()
-    @Published var calendar: WritableCalendar?
+    @Published var calendar: EventCalendar?
     @Published var line = "" { didSet { if line != oldValue { lineChanged() } } }
     /// Named by the model.
     @Published private var location: String?
@@ -18,7 +18,7 @@ final class EventDraft: ObservableObject {
     /// The model's idea of when, and the title without the words it came from.
     private var hinted: (slot: Slot, title: String)?
 
-    init(reader: EventReader, calendar: WritableCalendar?, clock: (() -> Date)? = nil) {
+    init(reader: EventReader, calendar: EventCalendar?, clock: (() -> Date)? = nil) {
         self.clock = clock ?? { reader.now }
         self.reader = reader
         self.calendar = calendar

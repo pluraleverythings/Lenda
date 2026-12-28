@@ -3,7 +3,7 @@ import XCTest
 
 @MainActor
 final class EventDraftTests: XCTestCase {
-    private let home = WritableCalendar(id: "home", title: "Home", cgColor: nil)
+    private let home = EventCalendar(id: "home", title: "Home", cgColor: nil)
 
     /// Now is Monday 28 December 2026, 10:20, with that day in focus.
     private func draft(_ line: String) -> EventDraft {

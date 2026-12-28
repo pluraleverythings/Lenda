@@ -17,7 +17,7 @@ final class WeekTests: XCTestCase {
 
     private func event(_ title: String, _ start: Date, _ end: Date, allDay: Bool = false) -> SourceEvent {
         SourceEvent(id: title, title: title, start: start, end: end, isAllDay: allDay, location: nil,
-                    calendarName: nil, cgColor: nil, isReadOnly: false)
+                    calendarID: nil, calendarName: nil, cgColor: nil, isReadOnly: false)
     }
 
     private func week(_ events: [SourceEvent], weekend: Bool = true, now: Date? = nil) -> Week {

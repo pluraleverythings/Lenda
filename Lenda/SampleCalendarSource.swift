@@ -53,14 +53,15 @@ final class SampleCalendarSource: CalendarSource {
 
     private var added: [SourceEvent] = []
 
-    var writableCalendars: [WritableCalendar] {
-        [Self.home, Self.work, Self.family].map { WritableCalendar(id: Self.name(of: $0), title: Self.name(of: $0), cgColor: $0) }
+    var calendars: [EventCalendar] { writableCalendars + [EventCalendar(id: "Mirror", title: "Mirror", cgColor: Self.home)] }
+    var writableCalendars: [EventCalendar] {
+        [Self.home, Self.work, Self.family].map { EventCalendar(id: Self.name(of: $0), title: Self.name(of: $0), cgColor: $0) }
     }
 
     func add(_ event: NewEvent) throws -> SavedEvent {
         let id = "added-\(added.count)"
         added.append(SourceEvent(id: id, title: event.title, start: event.slot.start, end: event.slot.end,
-                                 isAllDay: event.slot.isAllDay, location: event.location, calendarName: event.calendarID,
+                                 isAllDay: event.slot.isAllDay, location: event.location, calendarID: event.calendarID, calendarName: event.calendarID,
                                  cgColor: writableCalendars.first { $0.id == event.calendarID }?.cgColor, isReadOnly: false))
         return SavedEvent(id: id, event: event)
     }
@@ -130,7 +131,7 @@ final class SampleCalendarSource: CalendarSource {
         // The same again as a subscription that only shows availability.
         return result + result.map {
             SourceEvent(id: "mirror-\($0.id)", title: $0.isAllDay ? "Free" : "Busy", start: $0.start, end: $0.end,
-                        isAllDay: $0.isAllDay, location: nil, calendarName: "Mirror", cgColor: Self.home, isReadOnly: true)
+                        isAllDay: $0.isAllDay, location: nil, calendarID: "Mirror", calendarName: "Mirror", cgColor: Self.home, isReadOnly: true)
         }
     }
 
@@ -152,7 +153,7 @@ final class SampleCalendarSource: CalendarSource {
         let from = date(week, day, start)
         return SourceEvent(id: "\(title)-\(from.timeIntervalSince1970)", title: title,
                            start: from, end: date(week, day, end),
-                           isAllDay: false, location: location, calendarName: Self.name(of: color), cgColor: color,
+                           isAllDay: false, location: location, calendarID: Self.name(of: color), calendarName: Self.name(of: color), cgColor: color,
                            isReadOnly: false)
     }
 
@@ -160,7 +161,7 @@ final class SampleCalendarSource: CalendarSource {
         let from = date(week, day, "00:00")
         return SourceEvent(id: "\(title)-\(from.timeIntervalSince1970)", title: title,
                            start: from, end: calendar.date(byAdding: .day, value: days, to: from)!,
-                           isAllDay: true, location: nil, calendarName: Self.name(of: color), cgColor: color,
+                           isAllDay: true, location: nil, calendarID: Self.name(of: color), calendarName: Self.name(of: color), cgColor: color,
                            isReadOnly: false)
     }
 }

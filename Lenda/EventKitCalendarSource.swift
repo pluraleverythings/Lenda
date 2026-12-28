@@ -45,6 +45,7 @@ final class EventKitCalendarSource: CalendarSource {
                 end: ek.endDate,
                 isAllDay: ek.isAllDay,
                 location: ek.location,
+                calendarID: ek.calendar?.calendarIdentifier,
                 calendarName: ek.calendar?.title,
                 cgColor: ek.calendar?.cgColor,
                 isReadOnly: ek.calendar?.allowsContentModifications == false
@@ -52,13 +53,18 @@ final class EventKitCalendarSource: CalendarSource {
         }
     }
 
-    var writableCalendars: [WritableCalendar] {
+    var calendars: [EventCalendar] {
+        store.calendars(for: .event).map(EventCalendar.init)
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    var writableCalendars: [EventCalendar] {
         let standard = store.defaultCalendarForNewEvents?.calendarIdentifier
         return store.calendars(for: .event).filter(\.allowsContentModifications)
             .sorted {
                 ($0.calendarIdentifier == standard ? 0 : 1, $0.title) < ($1.calendarIdentifier == standard ? 0 : 1, $1.title)
             }
-            .map { WritableCalendar(id: $0.calendarIdentifier, title: $0.title, cgColor: $0.cgColor) }
+            .map(EventCalendar.init)
     }
 
     func add(_ new: NewEvent) throws -> SavedEvent {
@@ -100,5 +106,11 @@ final class EventKitCalendarSource: CalendarSource {
     private static func isHappening(_ event: EKEvent) -> Bool {
         event.status != .canceled
             && event.attendees?.first(where: \.isCurrentUser)?.participantStatus != .declined
+    }
+}
+
+private extension EventCalendar {
+    init(_ calendar: EKCalendar) {
+        self.init(id: calendar.calendarIdentifier, title: calendar.title, cgColor: calendar.cgColor)
     }
 }
