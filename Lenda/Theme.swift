@@ -9,7 +9,7 @@ enum DR {
     static let key = shade(light: 0xFBFAF6, dark: 0x35332F)
 
     /// A dial set into the casing, shaded along its top edge.
-    static var window: some View { Rectangle().fill(key.shadow(.inner(color: .black.opacity(0.25), radius: 1.5, y: 1))) }
+    static var windowFill: some ShapeStyle { key.shadow(.inner(color: .black.opacity(0.25), radius: 1.5, y: 1)) }
 
     static let ink = shade(light: 0x22211E, dark: 0xF1EFE8)
     static let inkSecondary = shade(light: 0x66635A, dark: 0xA5A196, highLight: 0x3D3B35, highDark: 0xD6D2C6)

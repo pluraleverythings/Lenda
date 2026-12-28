@@ -2,6 +2,15 @@ import XCTest
 @testable import Lenda
 
 final class DayTrackTests: XCTestCase {
+    func testLensSpreadsOnlyTheDaysAroundIt() {
+        let flat = Lens(y: 300), lens = Lens(zoom: 1, y: 300)
+        XCTAssertEqual(flat.y(days: 3), 300 + 3 * Lens.spacing)
+        XCTAssertEqual(lens.y(days: 0), 300)
+        XCTAssertGreaterThan(lens.y(days: 1) - lens.y(days: 0), 24)
+        XCTAssertEqual(lens.y(days: 11) - lens.y(days: 10), Lens.spacing, accuracy: 0.1)
+        XCTAssertEqual(lens.edge(at: 300 + 120), YearDial.width)
+    }
+
     /// Days -10...10 on a 700pt screen, with day 2 three screens tall.
     private var track: DayTrack = {
         var track = DayTrack(range: -10...10)

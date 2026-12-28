@@ -7,6 +7,8 @@ final class Reel: ObservableObject {
     fileprivate(set) var track: DayTrack
     /// Set while something other than the scroll view is moving it.
     var isHeld = false
+    /// Set while the year dial has its lens over a few days.
+    @Published var isZoomed = false
     fileprivate var scroll: ((Double, Bool) -> Void)?
     fileprivate var trackChanged: (() -> Void)?
 
@@ -23,7 +25,10 @@ final class Reel: ObservableObject {
     }
 
     /// Stops where a scroll would, after moving freely.
-    func settle() { move(to: track.rest(near: position)) }
+    func settle(animated: Bool) {
+        let rest = track.rest(near: position)
+        if rest != position { move(to: rest, animated: animated) }
+    }
 
     /// Reports the full height of the day on top.
     func measured(_ day: Int, height: CGFloat) {

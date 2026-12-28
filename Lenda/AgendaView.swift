@@ -24,6 +24,7 @@ struct AgendaView: View {
             header
             HStack(spacing: 0) {
                 YearDial(store: store, reel: reel)
+                    .zIndex(1)    // its lens lies over the days
                 DayScroller(reel: reel) { DayReel(store: store, reel: reel) }
             }
             .ignoresSafeArea(edges: .bottom)
@@ -33,7 +34,11 @@ struct AgendaView: View {
             // Someone looking at today when it rolls over still wants today.
             if reel.topDay == old { reel.move(to: Double(new)) }
         }
-        .sensoryFeedback(.selection, trigger: reel.topDay)
+        // A firm click per day under the lens, where each one is a choice.
+        .sensoryFeedback(trigger: reel.topDay) { _, _ in
+            reel.isZoomed ? .impact(flexibility: .rigid, intensity: 0.8) : .selection
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: reel.isZoomed) { _, isZoomed in isZoomed }
     }
 
     // MARK: - Header
