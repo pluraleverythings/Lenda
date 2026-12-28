@@ -23,12 +23,13 @@ enum Palette: String, CaseIterable, Identifiable {
     struct Shades {
         let surface, key, ink, inkSecondary, rule, accent, accentInk, accentKey: Shade
 
-        /// A wash of the accent, light enough for lettering and for keys to show on.
+        /// A wash of the accent, light enough for lettering and for keys to show on. In the dark
+        /// mostly a lift towards the keys, because there the accent alone turns to mud.
         var today: Shade {
             func light(_ base: UInt32, _ tint: UInt32) -> UInt32 { mix(base, tint, 0.12) }
-            func dark(_ base: UInt32, _ tint: UInt32) -> UInt32 { mix(base, tint, 0.1) }
-            return Shade(light(key.light, accent.light), dark(surface.dark, accent.dark),
-                         light(key.highLight, accent.highLight), dark(surface.highDark, accent.highDark))
+            func dark(_ base: UInt32, _ tint: UInt32) -> UInt32 { mix(base, tint, 0.04) }
+            return Shade(light(key.light, accent.light), dark(mix(surface.dark, key.dark, 0.35), accent.dark),
+                         light(key.highLight, accent.highLight), dark(mix(surface.highDark, key.highDark, 0.35), accent.highDark))
         }
 
         private func mix(_ a: UInt32, _ b: UInt32, _ amount: Double) -> UInt32 {

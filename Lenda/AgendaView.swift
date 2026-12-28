@@ -112,7 +112,7 @@ struct AgendaView: View {
         YearKnob(store: store, reel: reel)
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
-                    KnobCap()
+                    KnobCap(isZoomed: reel.isZoomed)
                     todayKey
                     AddKey(write: { compose() }, speak: { compose(speaking: true) }, finishSpeaking: {
                         // Let go before it was listening: carry on until told to stop.
@@ -180,7 +180,7 @@ struct AgendaView: View {
                     Text(store.today.formatted(.dateTime.weekday(.abbreviated)).lowercased())
                         .font(.custom("Helvetica Neue", fixedSize: 12))
                 }
-                Text(store.today.formatted(.dateTime.day())).font(.custom("HelveticaNeue-Bold", fixedSize: 27))
+                DR.numeral(store.today, 28)
             }
             .foregroundStyle(DR.ink)
         }
@@ -244,6 +244,7 @@ struct AgendaView: View {
                     ViewThatFits(in: .horizontal) {
                         Text(title(short: false))
                         Text(title(short: true))
+                        if showsWeek { Text(title(short: true, withYear: false)) }
                     }
                     .font(DR.type(.headline)).foregroundStyle(DR.ink)
                     Image(systemName: "chevron.down")
@@ -253,7 +254,7 @@ struct AgendaView: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .accessibilityLabel(title(short: false))
+            .accessibilityLabel(showsWeek ? weekSpan : title(short: false))
             .accessibilityHint("Choose a date to jump to")
             .popover(isPresented: $pickingDate) { datePicker }
 
@@ -276,19 +277,27 @@ struct AgendaView: View {
         .padding(.horizontal, DR.horizontalPadding)
     }
 
-    /// The month or, on a week, its dates. The year only when it isn't this one, or never if
-    /// a week has to be short.
-    private func title(short: Bool) -> String {
+    /// The month or, on a week across two, both. Its dates are printed right below.
+    private func title(short: Bool, withYear: Bool = true) -> String {
         guard showsWeek else {
             return store.date(at: reel.dialDay).formatted(.dateTime.month(short ? .abbreviated : .wide).year())
         }
-        let days = store.days(inWeek: topWeek).filter { weekendIsOut || !store.calendar.isDateInWeekend($0.date) }
-        guard let first = days.first?.date, let last = days.last?.date else { return "" }
-        // An interval across two years names them whether asked to or not.
-        if short { return [first, last].map { $0.formatted(.dateTime.day().month(.abbreviated)) }.joined(separator: "–") }
-        let isThisYear = [first, last].contains { store.calendar.isDate($0, equalTo: store.today, toGranularity: .year) }
-        let format = Date.IntervalFormatStyle().day().month(.abbreviated)
-        return (isThisYear ? format : format.year()).format(first..<last)
+        guard let first = shownDays.first?.date, let last = shownDays.last?.date else { return "" }
+        if store.calendar.isDate(first, equalTo: last, toGranularity: .month) {
+            return last.formatted(withYear ? .dateTime.month(short ? .abbreviated : .wide).year() : .dateTime.month(.abbreviated))
+        }
+        let format = Date.IntervalFormatStyle().month(.abbreviated)
+        return (withYear ? format.year() : format).format(first..<last)
+    }
+
+    private var shownDays: [DayBucket] {
+        store.days(inWeek: topWeek).filter { weekendIsOut || !store.calendar.isDateInWeekend($0.date) }
+    }
+
+    /// The week's dates, for those who can't see them on the page.
+    private var weekSpan: String {
+        guard let first = shownDays.first?.date, let last = shownDays.last?.date else { return "" }
+        return Date.IntervalFormatStyle().day().month(.abbreviated).year().format(first..<last)
     }
 
     /// Two keys side by side, the one in use raised. Pressing "week" again shows or hides the
@@ -305,8 +314,10 @@ struct AgendaView: View {
                     }
                 } label: {
                     HStack(spacing: 5) {
-                        if isWeek && isOn { Circle().fill(weekendIsOut ? DR.accent : DR.unlit).frame(width: 6, height: 6) }
-                        Text(isWeek ? "week" : "day").foregroundStyle(isOn ? DR.ink : DR.inkSecondary)
+                        // Always with room for the lamp and the heavier lettering, so the keys stay put.
+                        if isWeek { Circle().fill(weekendIsOut ? DR.accent : DR.unlit).frame(width: 6, height: 6).opacity(isOn ? 1 : 0) }
+                        Text(isWeek ? "week" : "day").fontWeight(.medium).hidden()
+                            .overlay { Text(isWeek ? "week" : "day").fixedSize().foregroundStyle(isOn ? DR.ink : DR.inkSecondary) }
                         if isWeek && hiddenCount > 0 {
                             Text(hiddenCount, format: .number).fontWeight(.bold).foregroundStyle(DR.accentInk)
                         }
@@ -385,9 +396,11 @@ private struct AddKey: View {
     @State private var isSpeaking = false
 
     var body: some View {
-        Image(systemName: "plus")
-            .font(.system(size: 34, weight: .medium))
-            .foregroundStyle(DR.accentInk)
+        ZStack {
+            Rectangle().frame(width: 28, height: 4)
+            Rectangle().frame(width: 4, height: 28)
+        }
+            .foregroundStyle(DR.ink)
             .onCap(.top, isPressed: isTouched)
             .gesture(DragGesture(minimumDistance: 0)
                 .updating($isTouched) { drag, isTouched, _ in
@@ -440,21 +453,23 @@ private struct BarKey: View {
         .lineLimit(1)
         .minimumScaleFactor(0.85)
         .padding(.horizontal, 10)
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())    // corners too
+        .frame(minHeight: 30)
         .background { Capsule().fill(DR.key).shadow(color: .black.opacity(0.3), radius: 0.5, y: 0.75) }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())    // more than what shows, corners too
     }
 }
 
-/// Hold for all the calendars. A tap shows or hides the one that was switched last, or the
-/// first of them until then.
+/// Hold for all the calendars. A tap shows or hides the one that was switched last.
 private struct CalendarKey: View {
     @ObservedObject var store: CalendarStore
 
     var body: some View {
         let calendars = store.calendars
         let hidden = calendars.filter { store.hiddenCalendars.contains($0.id) }
-        if let quick = calendars.first(where: { $0.id == store.quickCalendar }) ?? calendars.first {
+        if let quick = calendars.first(where: { $0.id == store.quickCalendar })
+            // Until one is picked, one with events of your own in it.
+            ?? calendars.first(where: { $0.id == store.writableCalendars.first?.id }) ?? calendars.first {
             let isShown = !hidden.contains(quick)
             let others = hidden.count - (isShown ? 0 : 1)
             Menu { list(calendars, anyHidden: !hidden.isEmpty) } label: {

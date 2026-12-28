@@ -10,15 +10,18 @@ Lancetta writes your calendar out like a paper agenda: the hours of the day, and
 beside them, with the year in the corner.
 
 - **The year** is on a knob in the corner under your thumb, with a tick per day, and the hours each calendar takes
-  stacked on it in its colour. The needle marks the day in focus. Drag it to travel, tap it
+  stacked on it in its colour. The hand marks the day in focus, with its month on one side
+  and the next on the other. Drag it to travel, tap it
   to jump; it runs ten years either way. Rest a finger on it and it
   grows until its days are large enough to read; slide to pick one, with a click for each.
   Its cap has the + key and
   today's date, which takes you back to today.
 - **The day in focus is drawn large.** Its dial shows the hours to scale, free time left grey,
   with a line from each event to its place in the list. Around today, tomorrow is large
-  too. Today also has a needle at now, joined to the now line in the list, and says what's
+  too. Today also has a hand at now, joined to the now line in the list, and says what's
   next.
+- **Behind the hand is spent, ahead of it is open.** On every dial the hours gone by are pale
+  and those to come solid, and what is over lies flat instead of raised.
 - **The other days are plain text:** date, hours and titles, beside a thin line of when.
   Whole-day events are keys, as in a large day. An empty day is one line.
 - **Add an event by writing one line.** Tap + and write "Lunch with Ana tomorrow at 1", or
@@ -58,7 +61,7 @@ beside them, with the year in the corner.
 
 After Dieter Rams' work for Braun. The page is the casing: on Paper, the standard scheme,
 warm off-white, or charcoal in dark mode. Times sit on it like calculator keys, the year is a knob, and each day a radio dial.
-Lettering is Helvetica Neue. Today lies on a wash of the accent. The accent, orange on Paper, marks where you are in time and the one thing to press.
+Lettering is Helvetica Neue. Today lies on a wash of the accent. The accent, orange on Paper, marks where you are in time.
 
 Events and titles follow the system text size all the way up. The header, large dates and
 times stop growing earlier so the titles keep their room, and lettering on the dials is
@@ -70,6 +73,7 @@ fixed; VoiceOver reads the full date and every event instead.
 Lenda/
   LendaApp.swift               @main, wires up CalendarStore
   ContentView.swift            Access states, refresh on activation and day change
+  Hand.swift                   The hand, on the dials and the knob
   AgendaView.swift             Header and date picker, over the days or the week
   DayScroller.swift            Native scrolling, turned into a position in days
   DayTrack.swift               The arithmetic of that: distances, resting places, steps

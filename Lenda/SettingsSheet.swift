@@ -4,6 +4,7 @@ struct SettingsSheet: View {
     @AppStorage(Palette.key) private var palette = Palette.paper
     @AppStorage(Appearance.key) private var appearance = Appearance.system
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
@@ -19,9 +20,9 @@ struct SettingsSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Colour scheme").font(DR.type(.subheadline)).foregroundStyle(DR.inkSecondary)
                         .accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 16) {
-                        ForEach(Palette.allCases) { swatch($0) }
-                    }
+                    // All in one row, until the lettering needs more room.
+                    let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 5)
+                    LazyVGrid(columns: columns, spacing: 16) { ForEach(Palette.allCases) { swatch($0) } }
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Appearance").font(DR.type(.subheadline)).foregroundStyle(DR.inkSecondary)
@@ -38,6 +39,8 @@ struct SettingsSheet: View {
         .buttonStyle(.plain)
         .presentationDetents([.medium, .large])
         .presentationBackground(DR.surface)
+        // Undimmed, so that the page shows the colours as they are picked.
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .sensoryFeedback(.selection, trigger: palette)
     }
 
@@ -64,18 +67,20 @@ private struct PaletteSample: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(verbatim: "30").font(.custom("HelveticaNeue-Bold", fixedSize: 24)).foregroundStyle(shades.accentInk.color)
-            RoundedRectangle(cornerRadius: 3).fill(shades.key.color).frame(width: 40, height: 12)
-            Capsule().fill(shades.ink.color).frame(width: 34, height: 3)
-            Capsule().fill(shades.inkSecondary.color).frame(width: 24, height: 3)
+            RoundedRectangle(cornerRadius: 3).fill(shades.key.color).frame(width: 32, height: 10)
+            Capsule().fill(shades.ink.color).frame(width: 26, height: 3)
         }
-        .padding(10)
+        .padding(8)
         .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
         .background(shades.surface.color)
         .overlay(alignment: .bottomTrailing) {
             Circle().fill(shades.key.color.shadow(.inner(color: .black.opacity(0.25), radius: 1.5, y: 1)))
-                .overlay { Circle().fill(shades.accentKey.color).padding(20) }
-                .frame(width: 80, height: 80)
-                .offset(x: 40, y: 40)
+                .overlay { Circle().fill(shades.key.color).shadow(color: .black.opacity(0.3), radius: 1).padding(12) }
+                .overlay {
+                    Hand.blade(from: CGPoint(x: 38, y: 38), to: CGPoint(x: 14, y: 14), rootWidth: 5, tipWidth: 2).fill(shades.accent.color)
+                }
+                .frame(width: 76, height: 76)
+                .offset(x: 38, y: 38)
         }
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .accessibilityHidden(true)

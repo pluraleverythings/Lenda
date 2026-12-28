@@ -51,9 +51,10 @@ private struct WeekPage: View {
     @Environment(\.locale) private var locale
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .title3) private var numeral: CGFloat = 24
 
-    private static let padding: CGFloat = 10
-    /// Between two dials, where the needle's tip fits.
+    private static let padding = DR.horizontalPadding
+    /// Between two dials, where the hand's tip fits.
     private static let gap: CGFloat = 7
 
     var body: some View {
@@ -135,6 +136,11 @@ private struct WeekPage: View {
                         DayDial(day: day, strip: week.strip(for: day), calendar: store.calendar, now: now,
                                 outline: store.outline.flatMap { $0.start < day.interval.end && $0.end > day.interval.start ? $0 : nil },
                                 width: gutter + track, gutter: gutter)
+                            .overlay {
+                                if day.date == store.today {
+                                    NowHand(place: week.strip(for: day).fraction(now), track: gutter...gutter + track, width: 4)
+                                }
+                            }
                     }
                 }
             }
@@ -164,8 +170,7 @@ private struct WeekPage: View {
         return VStack(spacing: 0) {
             Text(day.date.formatted(.dateTime.weekday(.abbreviated)).lowercased())
                 .font(DR.type(.caption)).foregroundStyle(DR.inkSecondary)
-            Text(day.date.formatted(.dateTime.day()))
-                .font(DR.type(.title3, .bold))
+            DR.numeral(day.date, numeral)
                 .foregroundStyle(isToday ? DR.accentInk : isPast ? DR.inkSecondary : DR.ink)
         }
         .lineLimit(1)

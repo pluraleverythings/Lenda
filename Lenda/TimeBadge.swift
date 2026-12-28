@@ -48,17 +48,22 @@ struct ClockText: View {
 struct TimeBadge: View {
     let event: DayEvent
     let size: BadgeSize
+    /// Puts the arrow of an event from an earlier day outside, so that the hours line up.
+    var hangsArrow = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 2) {
-            if event.startsEarlier { Text("→").font(size.minuteFont) }
+            if event.startsEarlier, !hangsArrow { arrow }
             ClockText(time: ClockTime(event.startsEarlier ? event.end : event.start), size: size)
         }
+        .overlay(alignment: .leading) { if event.startsEarlier, hangsArrow { arrow.offset(x: -14) } }
         .padding(.leading, size == .featured ? 8 : 0)
         .padding(.trailing, size == .featured ? 4 : 0)
         // The text beside it needs the width more.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
+
+    private var arrow: some View { Text("→").font(size.minuteFont).fixedSize() }
 }
 
 /// The key a badge is printed on, with its calendar's colour down the edge. Joined to a
@@ -85,8 +90,8 @@ struct BadgeShape: View {
             .overlay(alignment: .leading) { color.opacity(isPast ? 0.5 : 1).frame(width: 4) }
             .background(DR.surface)
             .clipShape(outline)
-            // The lower edge of a key catching no light.
-            .shadow(color: .black.opacity(isPast ? 0.08 : 0.28), radius: 0.5, y: 0.75)
+            // The lower edge of a key catching no light. What is over lies flat, like print.
+            .shadow(color: .black.opacity(isPast ? 0 : 0.28), radius: 0.5, y: 0.75)
             .background { if isOnTop { outline.fill(DR.surface).padding(-1.5) } }
             .padding(.bottom, joinsBelow ? -gap : 0)
             .overlay(alignment: .topLeading) {

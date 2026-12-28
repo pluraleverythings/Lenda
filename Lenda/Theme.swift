@@ -25,8 +25,7 @@ enum DR {
 
     static let error = color { _ in Shade(0xA8201A, 0xFF9B90) }
 
-    /// The single functional accent, on paper a Braun-ish warm orange: where you are in time, and
-    /// the one thing to press.
+    /// The single functional accent, on paper a Braun-ish warm orange: where you are in time.
     /// For shapes; the two below are for lettering, which needs 4.5:1.
     static let accent = shade(\.accent)
     static let accentInk = shade(\.accentInk)
@@ -57,6 +56,14 @@ enum DR {
         let bolder: Font.Weight = weight == .regular ? .medium : .bold
         return .custom("Helvetica Neue", size: size, relativeTo: style)
             .weight(UIAccessibility.isBoldTextEnabled ? bolder : weight)
+    }
+
+    /// Large figures, set tight. They come at one weight, and only their size says how much they matter.
+    static func numeral(_ day: Date, _ size: CGFloat) -> Text {
+        let figures = day.formatted(.dateTime.day())
+        // Not after the last one, or its edge would be cut off.
+        return (Text(figures.dropLast()).kerning(-size * 0.036) + Text(figures.suffix(1)))
+            .font(.custom("HelveticaNeue-Bold", fixedSize: size))
     }
 
     private static func shade(_ part: KeyPath<Palette.Shades, Shade>) -> Color { color { $0[keyPath: part] } }

@@ -1,13 +1,13 @@
 import SwiftUI
 
 /// A day as an upright scale, hours running down: events as bands across it,
-/// free time left grey with a line at each hour, and an orange needle at now.
+/// free time left grey with a line at each hour. What is spent is pale; `NowHand` goes over it.
 struct DayDial: View {
     let day: DayBucket
     let strip: DayStrip
     let calendar: Calendar
-    /// Set on today.
-    var now: Date?
+    /// What is before this is spent, on any day.
+    let now: Date
     /// An event being written, drawn as an empty band.
     var outline: Outline?
     /// From a thin line of bands (0) to the full dial (1).
@@ -19,6 +19,11 @@ struct DayDial: View {
     static let width: CGFloat = 56
     static let lettering: CGFloat = 20
 
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// The scale across, at a given size.
+    static func track(_ size: Double) -> ClosedRange<CGFloat> { width - 6 - (width - lettering - 6) * CGFloat(size)...width }
+
     var body: some View {
         Canvas { context, canvas in
             let trackWidth: CGFloat = 6 + (canvas.width - gutter - 6) * CGFloat(size)
@@ -27,7 +32,12 @@ struct DayDial: View {
 
             var dial = context
             dial.clip(to: Path(roundedRect: track, cornerRadius: 1 + 4 * CGFloat(size)))
-            dial.fill(Path(track), with: .color(DR.rule))
+            // On the thin line there is less of it to see.
+            let pale = contrast == .increased ? 0.6 : 0.6 - 0.25 * size, solid = contrast == .increased ? 1 : 1 - 0.15 * size
+            dial.fill(Path(track), with: .color(DR.rule.opacity(pale)))
+            var open = dial
+            open.clip(to: Path(CGRect(x: 0, y: y(now), width: canvas.width, height: canvas.height)))
+            open.fill(Path(track), with: .color(DR.rule.opacity(solid)))
 
             if size > 0 {
                 // Through to the dial before, if there is one, so that a row of them is one grid.
@@ -39,7 +49,7 @@ struct DayDial: View {
             }
 
             for (event, band) in Self.bands(of: day, on: strip, in: track) {
-                let isOver = now.map { event.end <= $0 } ?? false
+                let isOver = event.end <= now
                 // A light edge sets bands off from the scale and from each other.
                 dial.fill(Path(band.insetBy(dx: -CGFloat(size), dy: -CGFloat(size))), with: .color(DR.key))
                 dial.fill(Path(band), with: .color(event.color.opacity(isOver ? 0.5 : 1)))
@@ -59,14 +69,6 @@ struct DayDial: View {
                     .font(.custom("Helvetica Neue", fixedSize: 11)).foregroundStyle(DR.inkSecondary)
                 context.draw(label, at: CGPoint(x: track.minX - 5, y: min(max(y(tick), 7), canvas.height - 7)),
                              anchor: .trailing)
-            }
-            if let now, strip.window.contains(now) {
-                var needle = Path()
-                needle.addLines([CGPoint(x: track.minX - 5, y: y(now) - 5), CGPoint(x: track.minX + 3, y: y(now)),
-                                 CGPoint(x: track.minX - 5, y: y(now) + 5)])
-                needle.closeSubpath()
-                needle.addRect(CGRect(x: track.minX, y: y(now) - 0.75, width: trackWidth, height: 1.5))
-                context.fill(needle, with: .color(DR.accent))
             }
         }
         .frame(width: width)

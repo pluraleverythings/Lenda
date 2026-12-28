@@ -159,10 +159,12 @@ private struct PlainDay: View {
     let showSummary: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// As much as a time takes on a day drawn large, so that titles keep to one column.
+    @ScaledMetric(relativeTo: .headline) private var timeWidth: CGFloat = 45
 
     var body: some View {
         HStack(alignment: .top, spacing: Columns.gap) {
-            DayDial(day: day, strip: DayStrip(day: day, calendar: calendar), calendar: calendar, size: 0)
+            DayDial(day: day, strip: DayStrip(day: day, calendar: calendar), calendar: calendar, now: today, size: 0)
                 .overlay(alignment: .topLeading) { if !typeSize.isAccessibilitySize { date } }
             VStack(alignment: .leading, spacing: 4) {
                 if typeSize.isAccessibilitySize { date }
@@ -173,7 +175,7 @@ private struct PlainDay: View {
                 ForEach(day.timedEvents) { event in
                     EventButton(event: event, gap: 4) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            TimeBadge(event: event, size: .plain)
+                            TimeBadge(event: event, size: .plain, hangsArrow: true).frame(minWidth: timeWidth, alignment: .leading)
                             Text(event.title).font(DR.type(.footnote))
                         }
                         .foregroundStyle(day.date < today ? DR.inkSecondary : DR.ink)
@@ -185,8 +187,7 @@ private struct PlainDay: View {
             .frame(maxWidth: .infinity, minHeight: 16, alignment: .topLeading)
         }
         .padding(.vertical, 8)
-        .padding(.leading, Columns.leading)
-        .padding(.trailing, DR.horizontalPadding)
+        .padding(.horizontal, DR.horizontalPadding)
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -212,7 +213,6 @@ private struct PlainDay: View {
 
 /// Dial and events keep to the same columns on every day.
 private enum Columns {
-    static let leading: CGFloat = 10
     /// Between the dial and the events, crossed by the lines that join them.
     static let gap: CGFloat = 20
 }
@@ -220,7 +220,7 @@ private enum Columns {
 // MARK: - Featured
 
 /// A day drawn large: its hours on a dial, and a line from each band to its event
-/// and from the needle to the now marker.
+/// and from the hand to the now marker.
 private struct FeaturedDay: View {
     let day: DayBucket
     let today: Date
@@ -236,6 +236,8 @@ private struct FeaturedDay: View {
     @State private var fitsDetails = false
     /// A little more than such a line takes, so that showing them can't undo the decision.
     @ScaledMetric(relativeTo: .caption) private var detailHeight: CGFloat = 16
+    @ScaledMetric(relativeTo: .largeTitle) private var numeral: CGFloat = 64
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var detailAmount: Double { fitsDetails ? lead : 0 }
     private var isToday: Bool { day.date == today }
@@ -254,15 +256,15 @@ private struct FeaturedDay: View {
                     WholeDayBadges(events: day.allDayEvents, size: .featured) { _ in day.date < today }
                 }
                 HStack(alignment: .top, spacing: Columns.gap) {
-                    DayDial(day: day, strip: strip, calendar: calendar, now: isToday ? now : nil, outline: outline, size: prominence)
+                    DayDial(day: day, strip: strip, calendar: calendar, now: now, outline: outline, size: prominence)
                     VStack(alignment: .leading, spacing: BadgeSize.featured.lineSpacing) { events(rows, now) }
                         .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
                 }
                 .backgroundPreferenceValue(BadgeAnchors.self) { anchors in
                     GeometryReader { proxy in
                         Canvas { context, size in
-                            func connect(_ date: Date, offset: CGFloat, to end: CGPoint, _ color: Color) {
-                                let start = CGPoint(x: DayDial.width, y: strip.fraction(date) * size.height + offset)
+                            func connect(_ date: Date, to end: CGPoint, _ color: Color) {
+                                let start = CGPoint(x: DayDial.width, y: strip.fraction(date) * size.height + 1.5)
                                 let middle = (start.x + end.x) / 2
                                 var line = Path()
                                 line.move(to: start)
@@ -272,22 +274,25 @@ private struct FeaturedDay: View {
                             }
                             for row in rows {
                                 guard let anchor = anchors[row.id] else { continue }
-                                connect(row.event.start, offset: 1.5,
+                                connect(row.event.start,
                                         to: CGPoint(x: proxy[anchor].x + BadgeShape.step(row.level), y: proxy[anchor].y),
-                                        row.event.color.opacity(row.event.end <= now ? 0.4 : 1))
+                                        row.event.color.opacity(row.event.end <= now ? 0.5 : 1))
                             }
-                            // Last, so now crosses over the events' lines.
-                            if let anchor = anchors[NowMarker.anchorID], strip.window.contains(now) {
-                                connect(now, offset: 0, to: CGPoint(x: proxy[anchor].x - 3, y: proxy[anchor].y), DR.accent)
-                            }
+                        }
+                    }
+                }
+                .overlayPreferenceValue(BadgeAnchors.self) { anchors in
+                    if isToday {
+                        GeometryReader { proxy in
+                            NowHand(place: strip.fraction(now), track: DayDial.track(prominence),
+                                    marker: anchors[NowMarker.anchorID].map { CGPoint(x: proxy[$0].x - 3, y: proxy[$0].y) })
                         }
                     }
                 }
             }
         }
         .padding(.vertical, 12)
-        .padding(.leading, Columns.leading)
-        .padding(.trailing, DR.horizontalPadding)
+        .padding(.horizontal, DR.horizontalPadding)
         .fixedSize(horizontal: false, vertical: true)
         .background {
             GeometryReader { proxy in
@@ -304,19 +309,24 @@ private struct FeaturedDay: View {
         let relative = isToday ? String(localized: "Today")
             : calendar.date(byAdding: .day, value: 1, to: today) == day.date ? String(localized: "Tomorrow") : nil
         return HStack(alignment: .center, spacing: 10) {
-            Text(day.date.formatted(.dateTime.day()))
-                .font(DR.type(.largeTitle, .bold))
-                .foregroundStyle(isToday ? DR.accentInk : DR.ink)
+            DR.numeral(day.date, numeral)
+                .foregroundStyle(isToday ? DR.accentInk : day.date < today ? DR.inkSecondary : DR.ink)
+                .fixedSize()
+                // Out of the small date and into it again, under the finger.
+                .scaleEffect(reduceMotion ? 1 : 0.35 + 0.65 * prominence, anchor: .topLeading)
+                // Its own height is mostly air, and its stem starts a little way in.
+                .frame(height: numeral * 0.8)
+                .offset(x: numeral * -0.03)
                 .frame(minWidth: DayDial.width, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
-                Text(relative ?? weekday).font(DR.type(.title, .bold)).foregroundStyle(DR.ink)
+                Text(relative ?? weekday).font(DR.type(.title)).foregroundStyle(DR.ink)
                 Text(relative == nil ? day.date.formatted(.dateTime.month(.wide)) : weekday)
                     .font(DR.type(.footnote)).foregroundStyle(DR.inkSecondary)
             }
             Spacer(minLength: 0)
             if isToday, let next = upNext(now) {
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text(next.when).font(DR.type(.headline, .bold)).foregroundStyle(DR.accentInk)
+                    Text(next.when).font(DR.type(.headline, .medium)).foregroundStyle(DR.ink)
                     Text(next.event.title).font(DR.type(.caption)).foregroundStyle(DR.inkSecondary).lineLimit(1)
                 }
             }

@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The year on a knob, of which a quarter shows in the corner under the thumb: one tick per
-/// day round the rim, with the hours of each calendar stacked on it in colour, and a fixed
-/// needle at the day on top. Drag to turn, tap to jump. Under a finger that rests on it the
+/// day round the rim, with the hours of each calendar stacked on it in colour, and a hand
+/// that stays while the days pass under it. Drag to turn, tap to jump. Under a finger that rests on it the
 /// knob grows until its days are large enough to read, and the finger picks one of them.
 struct YearKnob: View {
     @ObservedObject var store: CalendarStore
@@ -153,7 +153,7 @@ enum CapHalf: Shape {
 
     /// In the middle of it, clear of the screen's round corner.
     fileprivate var centre: CGPoint {
-        let angle = (self == .left ? 23.0 : 66.0) * .pi / 180
+        let angle = (self == .left ? 21.0 : 66.0) * .pi / 180
         return CGPoint(x: Knob.inner - 82 * cos(angle), y: Knob.inner - 82 * sin(angle))
     }
 }
@@ -171,20 +171,37 @@ extension View {
 
 /// What the two keys are printed on.
 struct KnobCap: View {
+    /// Enlarged, the knob has the hand's place taken by the day that is picked.
+    let isZoomed: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Circle().fill(DR.key)
             .shadow(color: .black.opacity(0.3), radius: 2, x: -0.5, y: -0.5)
             .frame(width: 2 * Knob.inner, height: 2 * Knob.inner)
             .frame(width: Knob.inner, height: Knob.inner, alignment: .topLeading)
             .overlay {
-                Path { path in
-                    path.move(to: Knob.point(KnobZoom.needle, Knob.inner - 10).applying(.init(translationX: Knob.inner - Knob.box, y: Knob.inner - Knob.box)))
-                    path.addLine(to: Knob.point(KnobZoom.needle, 42).applying(.init(translationX: Knob.inner - Knob.box, y: Knob.inner - Knob.box)))
+                ZStack {
+                    Path { path in
+                        path.move(to: point(Knob.inner - 10))
+                        path.addLine(to: point(42))
+                    }
+                    .stroke(DR.unlit, lineWidth: 1)
+                    .opacity(isZoomed ? 1 : 0)
+                    // Up to the colours, which have to stay in sight.
+                    Hand.blade(from: point(0), to: point(Knob.outer - 23), rootWidth: 9, tipWidth: 3).fill(DR.accent)
+                        .opacity(isZoomed ? 0 : 1)
                 }
-                .stroke(DR.unlit, lineWidth: 1)
+                .animation(reduceMotion ? nil : .easeOut(duration: isZoomed ? 0.18 : 0.3), value: isZoomed)
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+
+    /// On the line of the hand.
+    private func point(_ radius: CGFloat) -> CGPoint {
+        let point = Knob.point(KnobZoom.needle, radius)
+        return CGPoint(x: point.x + Knob.inner - Knob.box, y: point.y + Knob.inner - Knob.box)
     }
 }
 
@@ -266,20 +283,39 @@ private struct KnobScale: View, Animatable {
                        share.color.opacity(index < today ? 0.5 : 1))
                 radius -= length
             }
-            radial(at, from: outer - 4, to: outer - zoom.between(8, 11), width: zoom.between(index == today ? 2.5 : 1.25, 3),
+            // Day 0 is the first of a week, and so is every seventh.
+            let isFirst = store.calendar.component(.day, from: day.date) == 1, isMonday = index.isMultiple(of: 7)
+            radial(at, from: outer - zoom.between(isFirst ? 1 : isMonday ? 2.5 : 5, 4), to: outer - zoom.between(8, 11),
+                   width: zoom.between(index == today ? 2.5 : isFirst ? 2 : isMonday ? 1.5 : 1.25, 3),
                    index == today ? DR.accent : index < today ? DR.inkSecondary.opacity(0.6) : DR.ink)
             if zoom.amount > 0 { name(day.date, index, today, at: Knob.point(at, names), in: context) }
-
-            guard store.calendar.component(.day, from: day.date) == 1 else { continue }
-            let isJanuary = store.calendar.component(.month, from: day.date) == 1
-            let text = isJanuary && zoom.amount < 0.5 ? day.date.formatted(.dateTime.year())
-                : day.date.formatted(.dateTime.month(.abbreviated)).lowercased()
-            context.draw(Text(text).font(.custom(isJanuary ? "HelveticaNeue-Bold" : "Helvetica Neue", fixedSize: zoom.between(11, 14)))
-                .foregroundStyle(DR.ink), at: Knob.point(at, Knob.inner + zoom.between(12, 18)), anchor: .center)
         }
 
-        // Short of the names once there are any.
-        radial(zoom.at, from: zoom.between(Knob.inner, colour - fullDay), to: outer, width: zoom.between(1.5, 2), DR.accent)
+        // The month it is in keeps to this side of the hand. The next travels in with its 1st, waits
+        // on the other side, and hops across when that is reached.
+        let clearance = zoom.between(20, 26)
+        func month(_ date: Date, at: CGFloat, isNext: Bool) {
+            guard at < Knob.quarter + 20 else { return }
+            let isNewYear = isNext && store.calendar.component(.month, from: date) == 1
+            let text = isNewYear ? date.formatted(.dateTime.year()) : date.formatted(.dateTime.month(.abbreviated)).lowercased()
+            context.draw(Text(text).font(.custom(isNewYear ? "HelveticaNeue-Bold" : "Helvetica Neue", fixedSize: zoom.between(11, 14)))
+                .foregroundStyle(DR.ink), at: Knob.point(at, Knob.inner + zoom.between(12, 18)), anchor: .center)
+        }
+        let date = store.date(at: reel.dialDay)
+        month(date, at: zoom.at - clearance, isNext: false)
+        if let next = store.calendar.dateInterval(of: .month, for: date)?.end {
+            month(next, at: max(zoom.at + clearance, zoom.at(days: Double(store.dayIndex(for: next)) - position)), isNext: true)
+        }
+
+        // The hand is on the cap. Enlarged, a short line runs from the day's name to the rim instead.
+        if zoom.amount > 0 {
+            var context = context
+            context.opacity = Double(zoom.amount)
+            var line = Path()
+            line.move(to: Knob.point(zoom.at, colour - fullDay))
+            line.addLine(to: Knob.point(zoom.at, outer))
+            context.stroke(line, with: .color(DR.accent), lineWidth: 2)
+        }
         var tip = Path()
         tip.addLines([Knob.point(zoom.at - 5, outer), Knob.point(zoom.at, outer - 8), Knob.point(zoom.at + 5, outer)])
         tip.closeSubpath()
