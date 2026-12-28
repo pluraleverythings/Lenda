@@ -13,7 +13,7 @@ struct PermissionView: View {
                     .font(DR.type(.title3, .medium))
                     .foregroundStyle(DR.ink)
 
-                Text("Lenda needs to read your calendars to write out your days. Events stay on this device.")
+                Text("Lenda needs your calendars to write out your days and to save what you add. It sends them to no one.")
                     .font(DR.type(.subheadline))
                     .foregroundStyle(DR.inkSecondary)
 

@@ -1,0 +1,14 @@
+# Lenda support
+
+**I see no events.** Open Settings > Apps > Lenda > Calendars and choose Full Access. Then hold the
+calendar key beside the knob and check that your calendars are switched on.
+
+**A calendar is missing.** Lenda shows the calendars that are on your iPhone. Add the account in
+Settings > Apps > Calendar > Calendar Accounts.
+
+**Speaking an event doesn't work.** It needs iOS 26 or later, access to the microphone, and works in
+English for now. The first time, your iPhone may have to download the language.
+
+**An event went to the wrong calendar.** Tap the event, open it, choose Edit and change its calendar.
+
+Contact: CONTACT ADDRESS TO ADD BEFORE PUBLISHING
