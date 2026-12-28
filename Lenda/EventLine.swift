@@ -2,6 +2,9 @@ import SwiftUI
 
 /// Now, between two rows. The colours of events that carry on past it run through.
 struct NowMarker: View {
+    /// Its key among the `BadgeAnchors`.
+    static let anchorID = "now"
+
     let now: Date
     /// The row below, if there is one.
     var row: EventRow?
@@ -12,6 +15,7 @@ struct NowMarker: View {
         return HStack(spacing: 6) {
             ClockText(time: ClockTime(now), size: .plain)
                 .foregroundStyle(DR.accentInk)
+                .anchorPreference(key: BadgeAnchors.self, value: .leading) { [Self.anchorID: $0] }
                 .padding(.leading, 8 + BadgeShape.step(lines.map(\.level).max() ?? 0))
             Rectangle().frame(height: 1.5)
         }
@@ -138,7 +142,7 @@ struct EventLine: View {
     }
 }
 
-/// Where the badges are, by event, so lines can be drawn to them from the dial.
+/// Where the badges are, by event, and the now marker, so lines can be drawn to them from the dial.
 struct BadgeAnchors: PreferenceKey {
     static let defaultValue: [String: Anchor<CGPoint>] = [:]
     static func reduce(value: inout [String: Anchor<CGPoint>], nextValue: () -> [String: Anchor<CGPoint>]) {

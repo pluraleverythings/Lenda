@@ -1,13 +1,13 @@
 import Foundation
 
 /// The to-scale window behind a day's dial: 08:00–20:00, stretched to whole hours when
-/// something happens outside it.
+/// something happens outside it, or when it is now outside it.
 struct DayStrip: Equatable {
     let window: DateInterval
     /// Every third hour inside the window.
     let ticks: [Date]
 
-    init(day: DayBucket, calendar: Calendar) {
+    init(day: DayBucket, calendar: Calendar, now: Date? = nil) {
         func hour(_ h: Int) -> Date {
             h >= 24 ? day.interval.end
                 : calendar.date(bySettingHour: h, minute: 0, second: 0, of: day.date) ?? day.date
@@ -21,6 +21,10 @@ struct DayStrip: Equatable {
                 let end = calendar.dateComponents([.hour, .minute], from: event.end)
                 last = max(last, (end.hour ?? 0) + ((end.minute ?? 0) > 0 ? 1 : 0))
             }
+        }
+        if let now, now >= day.interval.start, now < day.interval.end {
+            first = min(first, calendar.component(.hour, from: now))
+            last = max(last, calendar.component(.hour, from: now) + 1)
         }
         window = DateInterval(start: hour(first), end: hour(last))
         ticks = (first...last).filter { $0 % 3 == 0 && $0 < 24 }.map(hour)

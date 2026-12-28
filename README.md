@@ -11,9 +11,10 @@ what's on.
 
 - **The year** is an upright dial with a tick per day, longer the fuller the day. The needle
   marks the day in focus. Drag it to travel, tap it to jump; it runs ten years either way.
-- **The day in focus is drawn large.** Its dial shows the hours to scale against the colour
-  of the sky, night to dusk, with a line from each event to its place in the list. Around
-  today, tomorrow is large too. Today also has a needle at now, and says what's next.
+- **The day in focus is drawn large.** Its dial shows the hours to scale, free time left grey,
+  with a line from each event to its place in the list. Around today, tomorrow is large
+  too. Today also has a needle at now, joined to the now line in the list, and says what's
+  next.
 - **The other days are plain text:** date, hours and titles, beside a thin line of when. An
   empty day is one line.
 - **Scroll to change focus.** Days grow as they reach the top. Tap the month to pick a date.
@@ -35,7 +36,6 @@ Lenda only reads calendars. It can't create or edit events yet.
 After Dieter Rams' work for Braun. The page is the casing: warm off-white, or charcoal in
 dark mode. Times sit on it like calculator keys, and the year and the day are radio dials.
 Lettering is Helvetica Neue. Orange marks where you are in time and the one thing to press.
-The sky behind a day goes by the clock, not by where you are.
 
 Events and titles follow the system text size all the way up. The header, large dates and
 times stop growing earlier so the titles keep their room, and lettering on the dials is
@@ -51,7 +51,7 @@ Lenda/
   DayScroller.swift            Native scrolling, turned into a position in days
   DayTrack.swift               The arithmetic of that: distances, resting places, steps
   DayReel.swift                Lays out the days from that position, plain or large
-  DayDial.swift                A day as an upright scale, and the colours of the sky
+  DayDial.swift                A day as an upright scale
   DayStrip.swift               Which hours a day's dial covers
   EventLine.swift              One event in a large day, and the now line
   YearDial.swift               The year as an upright tuning dial

@@ -127,6 +127,18 @@ final class DayEventTests: XCTestCase {
         XCTAssertEqual(strip.fraction(TestDate.date(hour: 23)), 1)
     }
 
+    func test_strip_stretchesToNow_soTheNeedleIsAlwaysOnTheDial() {
+        func window(now: Date) -> DateInterval {
+            DayStrip(day: DayBucket(interval: day(10), sources: []), calendar: TestDate.calendar, now: now).window
+        }
+        XCTAssertEqual(window(now: TestDate.date(hour: 6, minute: 30)).start, TestDate.date(hour: 6))
+        XCTAssertEqual(window(now: TestDate.date(hour: 21, minute: 30)).end, TestDate.date(hour: 22))
+        XCTAssertEqual(window(now: TestDate.date(hour: 23, minute: 30)).end, day(10).end)
+        XCTAssertEqual(window(now: TestDate.date(hour: 12)), strip([]).window)
+        // Just past midnight, before the app has moved on to the new day.
+        XCTAssertEqual(window(now: day(10).end.addingTimeInterval(60)), strip([]).window)
+    }
+
     func test_strip_stretchesToWholeHoursAroundEvents() {
         let strip = strip([.make(start: TestDate.date(hour: 6, minute: 30), end: TestDate.date(hour: 7)),
                            .make(start: TestDate.date(hour: 20), end: TestDate.date(hour: 21, minute: 15))])

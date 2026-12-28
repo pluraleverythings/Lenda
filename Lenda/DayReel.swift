@@ -197,7 +197,8 @@ private enum Columns {
 
 // MARK: - Featured
 
-/// A day drawn large: its hours on a dial, and a line from each band to its event.
+/// A day drawn large: its hours on a dial, and a line from each band to its event
+/// and from the needle to the now marker.
 private struct FeaturedDay: View {
     let day: DayBucket
     let today: Date
@@ -213,7 +214,7 @@ private struct FeaturedDay: View {
         // Only today depends on the time of day.
         TimelineView(.periodic(from: day.date, by: isToday ? 60 : 86_400)) { _ in
             let now = clock()
-            let strip = DayStrip(day: day, calendar: calendar)
+            let strip = DayStrip(day: day, calendar: calendar, now: isToday ? now : nil)
             let rows = EventRow.rows(for: day.timedEvents)
             VStack(alignment: .leading, spacing: 10) {
                 Button(action: showSummary) { heading(now) }
@@ -227,17 +228,24 @@ private struct FeaturedDay: View {
                 .backgroundPreferenceValue(BadgeAnchors.self) { anchors in
                     GeometryReader { proxy in
                         Canvas { context, size in
-                            for row in rows {
-                                guard let anchor = anchors[row.id] else { continue }
-                                let start = CGPoint(x: DayDial.width, y: strip.fraction(row.event.start) * size.height + 1.5)
-                                let end = CGPoint(x: proxy[anchor].x + BadgeShape.step(row.level), y: proxy[anchor].y)
+                            func connect(_ date: Date, offset: CGFloat, to end: CGPoint, _ color: Color) {
+                                let start = CGPoint(x: DayDial.width, y: strip.fraction(date) * size.height + offset)
                                 let middle = (start.x + end.x) / 2
                                 var line = Path()
                                 line.move(to: start)
                                 line.addCurve(to: end, control1: CGPoint(x: middle, y: start.y),
                                               control2: CGPoint(x: middle, y: end.y))
-                                context.stroke(line, with: .color(row.event.color.opacity(row.event.end <= now ? 0.4 : 1)),
-                                               lineWidth: 1.5)
+                                context.stroke(line, with: .color(color), lineWidth: 1.5)
+                            }
+                            for row in rows {
+                                guard let anchor = anchors[row.id] else { continue }
+                                connect(row.event.start, offset: 1.5,
+                                        to: CGPoint(x: proxy[anchor].x + BadgeShape.step(row.level), y: proxy[anchor].y),
+                                        row.event.color.opacity(row.event.end <= now ? 0.4 : 1))
+                            }
+                            // Last, so now crosses over the events' lines.
+                            if let anchor = anchors[NowMarker.anchorID], strip.window.contains(now) {
+                                connect(now, offset: 0, to: CGPoint(x: proxy[anchor].x - 3, y: proxy[anchor].y), DR.accent)
                             }
                         }
                     }
