@@ -22,6 +22,21 @@ enum Palette: String, CaseIterable, Identifiable {
     /// What `DR` hands out by name; its comments say what each is for.
     struct Shades {
         let surface, key, ink, inkSecondary, rule, accent, accentInk, accentKey: Shade
+
+        /// A wash of the accent, light enough for lettering and for keys to show on.
+        var today: Shade {
+            func light(_ base: UInt32, _ tint: UInt32) -> UInt32 { mix(base, tint, 0.12) }
+            func dark(_ base: UInt32, _ tint: UInt32) -> UInt32 { mix(base, tint, 0.1) }
+            return Shade(light(key.light, accent.light), dark(surface.dark, accent.dark),
+                         light(key.highLight, accent.highLight), dark(surface.highDark, accent.highDark))
+        }
+
+        private func mix(_ a: UInt32, _ b: UInt32, _ amount: Double) -> UInt32 {
+            [16, 8, 0].reduce(0) { sum, shift in
+                let (from, to) = (Double(a >> UInt32(shift) & 0xFF), Double(b >> UInt32(shift) & 0xFF))
+                return sum | UInt32((from + (to - from) * amount).rounded()) << UInt32(shift)
+            }
+        }
     }
 
     var shades: Shades {

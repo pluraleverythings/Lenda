@@ -20,7 +20,7 @@ beside them, with the year in the corner.
   too. Today also has a needle at now, joined to the now line in the list, and says what's
   next.
 - **The other days are plain text:** date, hours and titles, beside a thin line of when.
-  Whole-day events are blocks of colour. An empty day is one line.
+  Whole-day events are keys, as in a large day. An empty day is one line.
 - **Add an event by writing one line.** Tap + and write "Lunch with Ana tomorrow at 1", or
   hold + and say it. The page turns to that day and the event is sketched on its dial. If a
   line can be read two ways, the other one is a tap away. Nothing is saved until you press
@@ -58,7 +58,7 @@ beside them, with the year in the corner.
 
 After Dieter Rams' work for Braun. The page is the casing: on Paper, the standard scheme,
 warm off-white, or charcoal in dark mode. Times sit on it like calculator keys, the year is a knob, and each day a radio dial.
-Lettering is Helvetica Neue. The accent, orange on Paper, marks where you are in time and the one thing to press.
+Lettering is Helvetica Neue. Today lies on a wash of the accent. The accent, orange on Paper, marks where you are in time and the one thing to press.
 
 Events and titles follow the system text size all the way up. The header, large dates and
 times stop growing earlier so the titles keep their room, and lettering on the dials is

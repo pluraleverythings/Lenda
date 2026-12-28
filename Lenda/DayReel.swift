@@ -125,6 +125,7 @@ private struct DayView: View, Equatable {
             }
         }
         .clipped()
+        .background { if day.date == today { DR.today } }
         .overlay(alignment: .bottom) { Rectangle().fill(DR.rule).frame(height: DR.hairline) }
         .sheet(isPresented: $showingSummary) { DaySummarySheet(day: day) }
     }

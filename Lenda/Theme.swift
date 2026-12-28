@@ -9,6 +9,9 @@ enum DR {
     /// What sits on the casing: badges, the dial, popovers.
     static let key = shade(\.key)
 
+    /// Behind today.
+    static let today = shade(\.today)
+
     /// A dial set into the casing, shaded along its top edge.
     static var windowFill: some ShapeStyle { key.shadow(.inner(color: .black.opacity(0.25), radius: 1.5, y: 1)) }
 

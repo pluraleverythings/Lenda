@@ -11,6 +11,7 @@ final class PaletteTests: XCTestCase {
                 ("ink on surface", s.ink, s.surface), ("ink on key", s.ink, s.key),
                 ("secondary on surface", s.inkSecondary, s.surface), ("secondary on key", s.inkSecondary, s.key),
                 ("accent on surface", s.accentInk, s.surface), ("accent on key", s.accentInk, s.key),
+                ("ink on today", s.ink, s.today), ("secondary on today", s.inkSecondary, s.today), ("accent on today", s.accentInk, s.today),
                 ("on accent key", Shade(0xFFFFFF, s.surface.dark), s.accentKey),
             ]
             for (name, a, b) in pairs {

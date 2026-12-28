@@ -140,6 +140,15 @@ private struct WeekPage: View {
             }
             .overlay { EventFinder(shape: shape, open: open) }
         }
+        .background {
+            columns(week, track: track) { day in
+                if day.date == store.today {
+                    RoundedRectangle(cornerRadius: 8).fill(DR.today).padding(.horizontal, -Self.gap / 2).padding(.vertical, -4)
+                } else {
+                    Color.clear
+                }
+            }
+        }
         .accessibilityHidden(true)
     }
 
