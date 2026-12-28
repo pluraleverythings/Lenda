@@ -61,6 +61,18 @@ final class AgendaTests: XCTestCase {
         XCTAssertNotEqual(picture(), before)
     }
 
+    func test_thePageIsFeltUpToTheKnob() async throws {
+        _ = try await hostPlanner()
+        // Where the knob reaches only once it is large. Lower down is the key for the calendars.
+        let corner = CGPoint(x: window.bounds.maxX, y: window.bounds.maxY)
+        for degrees in stride(from: 30.0, through: 70, by: 10) {
+            let angle = degrees * .pi / 180, reach = Knob.outer + 30
+            let point = CGPoint(x: corner.x - reach * cos(angle), y: corner.y - reach * sin(angle))
+            let hit = try XCTUnwrap(window.hitTest(point, with: nil))
+            XCTAssertTrue(hit.isDescendant(of: try scroller()), "\(degrees)°: \(type(of: hit)) is in the way")
+        }
+    }
+
     func test_midnight_movesTheTodayLayoutToTheNewDay() async throws {
         let store = try await hostPlanner()
         let monday = picture()

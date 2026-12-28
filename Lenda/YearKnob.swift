@@ -2,9 +2,10 @@ import SwiftUI
 
 /// The year on a knob, of which a quarter shows in the corner under the thumb: one tick per
 /// day round the rim, with the hours of each calendar stacked on it in colour, and a hand
-/// that stays while the days pass under it. Drag to turn, throw to let it run,
-/// tap to jump. Under a finger that rests on it the
-/// knob grows until its days are large enough to read, and the finger picks one of them.
+/// that stays while the days pass under it. Drag to turn, throw to let it run, tap to jump.
+/// Under a finger that rests on it the knob grows until its days are large enough to read, and
+/// the finger picks one of them. It then stays large, to be turned and thrown on, until
+/// something else is touched.
 struct YearKnob: View {
     @ObservedObject var store: CalendarStore
     let reel: Reel
@@ -19,19 +20,27 @@ struct YearKnob: View {
     /// Where along the rim the finger took hold, and the position there.
     @State private var grip: (at: CGFloat, position: Double)?
     @State private var isTurning = false
+    /// The hold that enlarged it goes on, and the finger points at days.
+    @State private var isPicking = false
     /// The finger stopped the wheel, so lifting it again is no tap.
     @State private var hasCaught = false
     @State private var zoom = KnobZoom()
     @State private var clicks = Clicks()
 
     var body: some View {
-        // It grows out over the page, but takes touches only where it is at rest.
         KnobScale(store: store, reel: reel, zoom: zoom)
             .frame(width: Knob.box, height: Knob.box)
-            .contentShape([.interaction, .accessibility], Knob.Face())
+            .contentShape(.interaction, Knob.Face(radius: reel.isZoomed ? Knob.large : Knob.outer + 10))
+            .contentShape(.accessibility, Knob.Face(radius: Knob.outer + 10))
             .gesture(touch)
+            .background { TouchWatcher { point, size in
+                if reel.isZoomed, hypot(size.width - point.x, size.height - point.y) > Knob.large { reel.isZoomed = false }
+            }.allowsHitTesting(false) }    // it listens to the window, and must not cover the page
+            .onChange(of: reel.isZoomed) { _, isZoomed in
+                if !isZoomed { withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { zoom = KnobZoom() } }
+            }
             .task(id: grip != nil && !isTurning) {
-                guard grip != nil, !isTurning else { return }
+                guard grip != nil, !isTurning, !reel.isZoomed else { return }
                 try? await Task.sleep(for: .seconds(0.16))    // no longer than telling it from a tap or a turn takes
                 if !Task.isCancelled { enlarge() }
             }
@@ -59,10 +68,10 @@ struct YearKnob: View {
                     clicks.prepare()
                     return grip = (at, reel.dial)
                 }
-                if reel.isZoomed {
+                if isPicking {
                     point(at: at)
                 } else if isTurning {
-                    reel.turn(to: grip.position - Double((at - grip.at) / KnobZoom.spacing))
+                    reel.turn(to: grip.position - Double((at - grip.at) / zoom.spacing))
                 } else if abs(at - grip.at) > 4 {
                     isTurning = true
                     reel.isHeld = true
@@ -71,9 +80,9 @@ struct YearKnob: View {
             }
             .onEnded { drag in
                 if isTurning {
-                    let speed = -Double(Knob.speed(drag.velocity, at: drag.location) / KnobZoom.spacing)
-                    release(as: Coast(from: reel.dial, speed: speed, in: reel.track.days))
-                } else if grip != nil, !hasCaught, !reel.isZoomed {
+                    let speed = -Double(Knob.speed(drag.velocity, at: drag.location) / zoom.spacing)
+                    release(as: Coast(from: reel.dial, speed: speed, in: reel.track.days, isLarge: reel.isZoomed))
+                } else if grip != nil, !hasCaught, !isPicking {
                     let day = reel.track.clamp(position(under: Knob.along(drag.location)).rounded())
                     release()
                     if reduceMotion { reel.move(to: day) } else { reel.jump(to: day, taking: 0.35) }
@@ -83,7 +92,7 @@ struct YearKnob: View {
     }
 
     private func position(under at: CGFloat) -> Double {
-        Double(reel.dialDay) + Double((at - KnobZoom.needle) / KnobZoom.spacing)
+        Double(reel.dialDay) + Double((at - zoom.at) / zoom.spacing)
     }
 
     private func enlarge() {
@@ -91,6 +100,7 @@ struct YearKnob: View {
         grip = (at, reel.track.clamp(position(under: at)))
         reel.isHeld = true
         reel.isZoomed = true
+        isPicking = true
         point(at: at)
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.18)) { zoom.amount = 1 }
     }
@@ -118,7 +128,7 @@ struct YearKnob: View {
         grip = nil
         isTurning = false
         hasCaught = false
-        reel.isZoomed = false
+        isPicking = false
         if let coast, reduceMotion {
             reel.turn(to: coast.target)
             reel.endTurn()
@@ -131,7 +141,33 @@ struct YearKnob: View {
             reel.endTurn()
         }
         // Brings the day that was picked up to where the needle lives.
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { zoom = KnobZoom() }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { zoom = KnobZoom(amount: reel.isZoomed ? 1 : 0) }
+    }
+}
+
+/// Tells where any touch on the window begins, and leaves it to whatever it is for.
+private struct TouchWatcher: UIViewRepresentable {
+    /// Where, and in how large a window.
+    let began: (CGPoint, CGSize) -> Void
+
+    func makeUIView(context: Context) -> Watcher { Watcher() }
+    func updateUIView(_ view: Watcher, context: Context) { view.recogniser.began = began }
+    static func dismantleUIView(_ view: Watcher, coordinator: ()) { view.recogniser.view?.removeGestureRecognizer(view.recogniser) }
+
+    final class Watcher: UIView {
+        let recogniser = Recogniser()
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            window?.addGestureRecognizer(recogniser)
+        }
+    }
+
+    final class Recogniser: UIGestureRecognizer {
+        var began: ((CGPoint, CGSize) -> Void)?
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            if let view, let touch = touches.first { began?(touch.location(in: view), view.bounds.size) }
+            state = .failed    // never in the way of another
+        }
     }
 }
 
@@ -167,10 +203,12 @@ enum Knob {
 
     /// All of it, a little wider than it looks. The cap too, or touches would go through it.
     struct Face: Shape {
+        let radius: CGFloat
+
         func path(in rect: CGRect) -> Path {
             Path { path in
                 let centre = CGPoint(x: rect.maxX, y: rect.maxY)
-                path.addArc(center: centre, radius: outer + 10, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+                path.addArc(center: centre, radius: radius, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
                 path.addLine(to: centre)
                 path.closeSubpath()
             }

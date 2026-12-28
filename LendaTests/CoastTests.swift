@@ -23,6 +23,12 @@ final class CoastTests: XCTestCase {
         }
     }
 
+    func test_withLargeDays_aGentlerThrowCarries() {
+        XCTAssertEqual(Coast(from: 0, speed: 8, in: range).target, 0)
+        XCTAssertEqual(Coast(from: 0, speed: 8, in: range, isLarge: true).target, 5)
+        XCTAssertEqual(Coast(from: 0, speed: 2, in: range, isLarge: true).target, 0)
+    }
+
     func test_lettingGo_dropsIntoTheNearestDay() {
         XCTAssertEqual(Coast(from: 3.4, speed: 5, in: range).target, 3)
         XCTAssertEqual(Coast(from: 3.6, speed: 0, in: range).target, 4)

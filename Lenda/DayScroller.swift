@@ -8,7 +8,7 @@ final class Reel {
     @ObservationIgnored fileprivate(set) var track: DayTrack
     /// Set while something other than the scroll view is moving it.
     @ObservationIgnored var isHeld = false
-    /// Set while the year knob is enlarged to pick a day.
+    /// Set while the year knob is large, from a hold on it until something else is touched.
     var isZoomed = false
     private var dialled: Double?
     @ObservationIgnored private var following: Task<Void, Never>?

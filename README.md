@@ -14,7 +14,8 @@ beside them, with the year in the corner.
   and the next on the other. Drag it to travel, throw it to let it
   run on and drop into a day, tap it to jump. Days, weeks, months and years each have their own
   click; it runs ten years either way. Rest a finger on it and it
-  grows until its days are large enough to read; slide to pick one, with a click for each.
+  grows until its days are large enough to read; slide to pick one, with a click for each. It then stays large, so you can lift the finger and turn
+  or throw it on, until you touch something else.
   Its cap has the + key and
   today's date, which takes you back to today.
 - **The day in focus is drawn large.** Its dial shows the hours to scale, free time left grey,

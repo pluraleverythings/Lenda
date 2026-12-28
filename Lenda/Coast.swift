@@ -18,11 +18,12 @@ struct Coast: Equatable {
     private let run: Double
     private let drop: Double
 
-    /// Thrown at a speed in days a second.
-    init(from start: Double, speed: Double, in range: ClosedRange<Double>) {
-        let reach = min(Self.farthest, max(-Self.farthest, speed * Self.friction))
+    /// Thrown at a speed in days a second. With large days it takes far fewer of them to be a
+    /// throw, and it runs for longer.
+    init(from start: Double, speed: Double, in range: ClosedRange<Double>, isLarge: Bool = false) {
+        let reach = min(Self.farthest, max(-Self.farthest, speed * Self.friction * (isLarge ? 2 : 1)))
         let aim = min(range.upperBound, max(range.lowerBound, (start + reach).rounded()))
-        guard abs(speed) >= Self.slowest, (aim - start) * speed > 0, abs(aim - start) > 0.5 else {
+        guard abs(speed) >= Self.slowest / (isLarge ? 4 : 1), (aim - start) * speed > 0, abs(aim - start) > 0.5 else {
             self.init(from: start, to: min(range.upperBound, max(range.lowerBound, start.rounded())), taking: 0.2)
             return
         }

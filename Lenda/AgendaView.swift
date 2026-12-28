@@ -213,6 +213,7 @@ struct AgendaView: View {
     private func compose(speaking: Bool = false) {
         guard draft == nil else { return }
         reel.finishRun()
+        reel.isZoomed = false
         store.forgetAdded()
         undoProblem = nil
         // A week marks no other day as the one in focus.
