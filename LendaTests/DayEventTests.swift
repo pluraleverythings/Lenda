@@ -85,6 +85,19 @@ final class DayEventTests: XCTestCase {
         XCTAssertEqual(DayEvent.project(single, onto: eleventh)!.spanText, "All day")
     }
 
+    // MARK: - Mirrored calendars
+
+    func test_mirroredEvents_areLeftOut_unlessTheyAreTheOnlySignOfBeingTaken() {
+        func event(_ title: String, _ hour: Int, mirrored: Bool = true, at place: String? = nil) -> SourceEvent {
+            .make(title: title, start: TestDate.date(hour: hour), end: TestDate.date(hour: hour + 1),
+                  location: place, isReadOnly: mirrored)
+        }
+        let events = [event("Review", 9, mirrored: false), event("Busy", 9), event("Tentative", 9),
+                      event("Free", 10), event("Busy", 11), event("Tentative", 11),
+                      event("Free", 12, mirrored: false), event("Free", 13, at: "Museum"), event("Free lunch", 14)]
+        XCTAssertEqual(events.withoutMirrored, [events[0]] + events[4...])
+    }
+
     // MARK: - Badges
 
     func test_clockTime_hidesMinutesOnTheHour_andFollowsTheClockSetting() {

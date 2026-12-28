@@ -32,23 +32,45 @@ struct NowMarker: View {
     }
 }
 
-/// A whole-day event: colour and title.
-struct WholeDayLine: View {
-    let event: DayEvent
-    var isPast = false
+/// The whole-day events, side by side on one line however many there are. It scrolls
+/// sideways, and runs to the edge of the screen so a cut-off title shows there is more.
+struct WholeDayStrip: View {
+    let events: [DayEvent]
+    let size: BadgeSize
+    let isPast: Bool
+    /// Room to the left it may scroll through.
+    var leading: CGFloat = 0
 
     var body: some View {
-        EventButton(event: event, gap: BadgeSize.featured.lineSpacing) {
-            Text(event.title)
-                .font(DR.type(.subheadline))
-                .foregroundStyle(isPast ? DR.inkSecondary : DR.ink)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 10)
-                .overlay(alignment: .leading) {
-                    event.color.opacity(isPast ? 0.5 : 1).frame(width: 4)
+        ScrollView(.horizontal) {
+            HStack(spacing: size == .featured ? 6 : 12) {
+                ForEach(events) { event in
+                    EventButton(event: event, gap: 8) {
+                        if size == .featured {
+                            title(of: event)
+                                .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 5)
+                                .background { BadgeShape(color: event.color, isPast: isPast, gap: 0) }
+                        } else {
+                            title(of: event)
+                                .padding(.leading, 7)
+                                .overlay(alignment: .leading) { event.color.opacity(isPast ? 0.5 : 1).frame(width: 3) }
+                        }
+                    }
                 }
+            }
+            .padding(.bottom, 1)    // the shadow under a key
         }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .contentMargins(.leading, leading, for: .scrollContent)
+        .contentMargins(.trailing, DR.horizontalPadding, for: .scrollContent)
+        .padding(.leading, -leading)
+        .padding(.trailing, -DR.horizontalPadding)
+    }
+
+    private func title(of event: DayEvent) -> some View {
+        Text(event.title).font(DR.type(.footnote)).lineLimit(1)
+            .foregroundStyle(isPast ? DR.inkSecondary : DR.ink)
     }
 }
 

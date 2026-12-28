@@ -146,12 +146,13 @@ private struct PlainDay: View {
                 .overlay(alignment: .topLeading) { if !typeSize.isAccessibilitySize { date } }
             VStack(alignment: .leading, spacing: 4) {
                 if typeSize.isAccessibilitySize { date }
-                ForEach(day.events) { event in
+                if !day.allDayEvents.isEmpty {
+                    WholeDayStrip(events: day.allDayEvents, size: .plain, isPast: day.date < today)
+                }
+                ForEach(day.timedEvents) { event in
                     EventButton(event: event, gap: 4) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            if !event.coversDay {
-                                TimeBadge(event: event, size: .plain)
-                            }
+                            TimeBadge(event: event, size: .plain)
                             Text(event.title).font(DR.type(.footnote))
                         }
                         .foregroundStyle(day.date < today ? DR.inkSecondary : DR.ink)
@@ -220,6 +221,10 @@ private struct FeaturedDay: View {
                 Button(action: showSummary) { heading(now) }
                     .buttonStyle(.plain)
                     .dayLabel(day, today: today, status: isToday ? upNext(now).map { "\($0.when), \($0.event.title)" } : nil)
+                if !day.allDayEvents.isEmpty {
+                    WholeDayStrip(events: day.allDayEvents, size: .featured, isPast: day.date < today,
+                                  leading: Columns.leading)
+                }
                 HStack(alignment: .top, spacing: Columns.gap) {
                     DayDial(day: day, strip: strip, calendar: calendar, now: isToday ? now : nil, size: prominence)
                     VStack(alignment: .leading, spacing: BadgeSize.featured.lineSpacing) { events(rows, now) }
@@ -287,7 +292,6 @@ private struct FeaturedDay: View {
 
     @ViewBuilder
     private func events(_ rows: [EventRow], _ now: Date) -> some View {
-        ForEach(day.allDayEvents) { WholeDayLine(event: $0, isPast: day.date < today) }
         // One loop, so an event keeps its open popover when the marker passes it.
         let next = isToday ? day.timedEvents.first { $0.start > now }?.id : nil
         ForEach(rows) { row in

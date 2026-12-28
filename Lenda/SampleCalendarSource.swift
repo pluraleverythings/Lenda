@@ -95,13 +95,19 @@ final class SampleCalendarSource: CalendarSource {
                      ("13:00", "13:30", "1:1 with Priya"), ("14:00", "15:00", "Budget planning"),
                      ("15:30", "16:15", "Customer interview"), ("17:00", "17:30", "Wrap-up")]
         var result = [allDay(week, 0, days: 3, "Offsite", Self.work)]
+        result += ["Ana OOO", "Ben - annual leave", "Chloe OOO 21 Dec - 3 Jan", "Dev PTO", "Ella OOTO", "Femi - vacation"]
+            .map { allDay(week, 1, days: 3, $0, Self.work) }
         for day in 0..<5 {
             result += slots.map { timed(week, day, $0.0, $0.1, $0.2, Self.work) }
         }
         result += [timed(week, 5, "10:00", "11:00", "Football", Self.family),
                    timed(week, 5, "20:00", "22:30", "Cinema", Self.home),
                    timed(week, 6, "12:30", "15:00", "Lunch at Nonna's", Self.family)]
-        return result
+        // The same again as a subscription that only shows availability.
+        return result + result.map {
+            SourceEvent(id: "mirror-\($0.id)", title: $0.isAllDay ? "Free" : "Busy", start: $0.start, end: $0.end,
+                        isAllDay: $0.isAllDay, location: nil, calendarName: "Mirror", cgColor: Self.home, isReadOnly: true)
+        }
     }
 
     // MARK: - Builders
@@ -122,14 +128,16 @@ final class SampleCalendarSource: CalendarSource {
         let from = date(week, day, start)
         return SourceEvent(id: "\(title)-\(from.timeIntervalSince1970)", title: title,
                            start: from, end: date(week, day, end),
-                           isAllDay: false, location: location, calendarName: Self.name(of: color), cgColor: color)
+                           isAllDay: false, location: location, calendarName: Self.name(of: color), cgColor: color,
+                           isReadOnly: false)
     }
 
     private func allDay(_ week: Date, _ day: Int, days: Int, _ title: String, _ color: CGColor) -> SourceEvent {
         let from = date(week, day, "00:00")
         return SourceEvent(id: "\(title)-\(from.timeIntervalSince1970)", title: title,
                            start: from, end: calendar.date(byAdding: .day, value: days, to: from)!,
-                           isAllDay: true, location: nil, calendarName: Self.name(of: color), cgColor: color)
+                           isAllDay: true, location: nil, calendarName: Self.name(of: color), cgColor: color,
+                           isReadOnly: false)
     }
 }
 #endif

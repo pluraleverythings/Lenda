@@ -39,7 +39,8 @@ extension SourceEvent {
         start: Date,
         end: Date,
         isAllDay: Bool = false,
-        location: String? = nil
+        location: String? = nil,
+        isReadOnly: Bool = false
     ) -> SourceEvent {
         SourceEvent(
             id: id,
@@ -49,7 +50,8 @@ extension SourceEvent {
             isAllDay: isAllDay,
             location: location,
             calendarName: nil,
-            cgColor: nil
+            cgColor: nil,
+            isReadOnly: isReadOnly
         )
     }
 }

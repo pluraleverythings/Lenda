@@ -12,6 +12,33 @@ struct SourceEvent: Equatable {
     let location: String?
     let calendarName: String?
     let cgColor: CGColor?
+    /// In a calendar the user can't change, such as a subscription.
+    let isReadOnly: Bool
+}
+
+/// Calendars can be shared or published as availability only. Next to the calendar they
+/// were made from, their events are copies with the title replaced by a status.
+extension [SourceEvent] {
+    /// Drops what mirrored calendars add nothing with: free time, and time that an event
+    /// with a real title already takes. Any other "Busy" stays; it's all we know.
+    var withoutMirrored: [SourceEvent] {
+        let named = Set(filter { $0.status == nil }.map { [$0.start, $0.end] })
+        return filter {
+            guard let status = $0.status else { return true }
+            return status != "free" && !named.contains([$0.start, $0.end])
+        }
+    }
+}
+
+private extension SourceEvent {
+    // ponytail: English only; add words when a calendar publishes in another language.
+    private static let statuses: Set = ["free", "busy", "tentative", "away", "out of office", "working elsewhere"]
+
+    /// The title, when it is nothing more than an availability.
+    var status: String? {
+        let title = title.lowercased()
+        return isReadOnly && (location ?? "").isEmpty && Self.statuses.contains(title) ? title : nil
+    }
 }
 
 /// A read-only view of "the user's calendar". The production implementation lives in

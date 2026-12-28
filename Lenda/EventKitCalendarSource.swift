@@ -45,7 +45,8 @@ final class EventKitCalendarSource: CalendarSource {
                 isAllDay: ek.isAllDay,
                 location: ek.location,
                 calendarName: ek.calendar?.title,
-                cgColor: ek.calendar?.cgColor
+                cgColor: ek.calendar?.cgColor,
+                isReadOnly: ek.calendar?.allowsContentModifications == false
             )
         }
     }
