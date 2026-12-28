@@ -13,6 +13,10 @@ final class CalendarStore: ObservableObject {
 
     @Published private(set) var access: AccessState = .unknown
     @Published private(set) var lastError: String?
+    /// What was added last, for as long as it can be undone.
+    @Published private(set) var lastAdded: SavedEvent?
+    /// The event being written, to be sketched on its day.
+    @Published var outline: Outline?
     /// Start of the current day. Moves on when the day changes.
     @Published private(set) var today: Date
 
@@ -70,6 +74,25 @@ final class CalendarStore: ObservableObject {
         weeks.removeAll()
         objectWillChange.send()
     }
+
+    // MARK: - Adding
+
+    var writableCalendars: [WritableCalendar] { source.writableCalendars }
+
+    func add(_ event: NewEvent) throws {
+        lastAdded = try source.add(event)
+        invalidate()    // the source's own notice may take a while
+    }
+
+    /// Only ever removes what `add` put there.
+    func undoAdd() throws {
+        guard let saved = lastAdded else { return }
+        try source.remove(saved)
+        lastAdded = nil
+        invalidate()
+    }
+
+    func forgetAdded() { if lastAdded != nil { lastAdded = nil } }
 
     // MARK: - Days
 

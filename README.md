@@ -19,6 +19,10 @@ what's on.
   next.
 - **The other days are plain text:** date, hours and titles, beside a thin line of when. An
   empty day is one line.
+- **Add an event by writing one line.** Tap + and write "Lunch with Ana tomorrow at 1", or
+  hold + and say it. The page turns to that day and the event is sketched on its dial. If a
+  line can be read two ways, the other one is a tap away. Nothing is saved until you press
+  Add, and Undo takes it back.
 - **Scroll to change focus.** Days grow as they reach the top. Tap the month to pick a date.
   The **today** key brings you back, and its lamp is lit when you're there.
 - **Times you can scan.** Hour large, minutes small, and no minutes on the hour. In a
@@ -34,7 +38,7 @@ what's on.
 - **Tap an event** for its details, or **a day number** for the day's events and an
   on-device summary (iOS 26 with Apple Intelligence).
 
-Lenda only reads calendars. It can't create or edit events yet.
+It can add events, but not change or repeat them: use the Calendar app for that.
 
 ## Look & feel
 
@@ -56,6 +60,11 @@ Lenda/
   DayScroller.swift            Native scrolling, turned into a position in days
   DayTrack.swift               The arithmetic of that: distances, resting places, steps
   DayReel.swift                Lays out the days from that position, plain or large
+  EventComposer.swift          The panel for a new event
+  EventDraft.swift             The event being written, from the line, the pickers and the model
+  EventReader.swift            Fixed rules that read a day and time out of a line (English)
+  EventHints.swift             What Apple's on-device model adds to that
+  VoiceInput.swift             Speech to text on the phone (iOS 26 and later)
   DayDial.swift                A day as an upright scale
   DayStrip.swift               Which hours a day's dial covers
   EventLine.swift              One event in a large day, and the now line

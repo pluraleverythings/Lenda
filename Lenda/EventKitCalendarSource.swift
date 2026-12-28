@@ -51,6 +51,40 @@ final class EventKitCalendarSource: CalendarSource {
         }
     }
 
+    var writableCalendars: [WritableCalendar] {
+        let standard = store.defaultCalendarForNewEvents?.calendarIdentifier
+        return store.calendars(for: .event).filter(\.allowsContentModifications)
+            .sorted {
+                ($0.calendarIdentifier == standard ? 0 : 1, $0.title) < ($1.calendarIdentifier == standard ? 0 : 1, $1.title)
+            }
+            .map { WritableCalendar(id: $0.calendarIdentifier, title: $0.title, cgColor: $0.cgColor) }
+    }
+
+    func add(_ new: NewEvent) throws -> SavedEvent {
+        guard let calendar = store.calendar(withIdentifier: new.calendarID), calendar.allowsContentModifications else {
+            throw CalendarWriteError.noCalendar
+        }
+        let event = EKEvent(eventStore: store)
+        event.calendar = calendar
+        event.title = new.title
+        event.location = new.location
+        event.isAllDay = new.slot.isAllDay
+        event.timeZone = new.slot.isAllDay ? nil : .current
+        event.startDate = new.slot.start
+        // EventKit's whole days end within the last one, not at the midnight after it.
+        event.endDate = new.slot.isAllDay ? new.slot.end - 1 : new.slot.end
+        try store.save(event, span: .thisEvent, commit: true)
+        return SavedEvent(id: event.eventIdentifier, event: new)
+    }
+
+    func remove(_ saved: SavedEvent) throws {
+        // A sync can change the identifier. Never look for one like it: it could be another event.
+        guard let event = saved.id.flatMap(store.event(withIdentifier:)) else {
+            throw CalendarWriteError.notFound
+        }
+        try store.remove(event, span: .thisEvent, commit: true)
+    }
+
     /// Cancelled events and invitations the user declined aren't part of their day.
     private static func isHappening(_ event: EKEvent) -> Bool {
         event.status != .canceled

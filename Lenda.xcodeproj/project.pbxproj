@@ -335,8 +335,10 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lenda displays your iCloud and other calendars in a smarter week view. Your events stay on this device.";
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "Lenda displays your iCloud and other calendars in a smarter week view. Your events stay on this device.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lenda shows your calendars as an agenda and adds the events you write. Your events stay on this device.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "Lenda shows your calendars as an agenda and adds the events you write. Your events stay on this device.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Lenda listens while you speak an event. What you say is turned into text on this device.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Lenda turns the event you speak into text on this device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -367,8 +369,10 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lenda displays your iCloud and other calendars in a smarter week view. Your events stay on this device.";
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "Lenda displays your iCloud and other calendars in a smarter week view. Your events stay on this device.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lenda shows your calendars as an agenda and adds the events you write. Your events stay on this device.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "Lenda shows your calendars as an agenda and adds the events you write. Your events stay on this device.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Lenda listens while you speak an event. What you say is turned into text on this device.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Lenda turns the event you speak into text on this device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

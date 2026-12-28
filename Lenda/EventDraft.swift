@@ -1,0 +1,96 @@
+import SwiftUI
+
+/// The event being written. The line, the pickers and the model all work on this one, and
+/// what it says here is exactly what gets saved.
+@MainActor
+final class EventDraft: ObservableObject {
+    private(set) var reader: EventReader
+    private let clock: () -> Date
+    let voice = VoiceInput()
+    @Published var calendar: WritableCalendar?
+    @Published var line = "" { didSet { if line != oldValue { lineChanged() } } }
+    /// Named by the model.
+    @Published private var location: String?
+    @Published private(set) var reading: Reading
+    /// Set by hand, until the line says something else.
+    @Published var picked: Slot?
+
+    /// The model's idea of when, and the title without the words it came from.
+    private var hinted: (slot: Slot, title: String)?
+
+    init(reader: EventReader, calendar: WritableCalendar?, clock: (() -> Date)? = nil) {
+        self.clock = clock ?? { reader.now }
+        self.reader = reader
+        self.calendar = calendar
+        reading = reader.read("")
+    }
+
+    var slot: Slot { picked ?? reading.slot }
+
+    /// The other ways to read the line. Empty when it is clear, or set by hand.
+    var alternatives: [Slot] {
+        let all = [reading.slot] + reading.alternatives + (hinted.map { [$0.slot] } ?? [])
+        return all.count > 1 && all.contains(slot) ? all.filter { $0 != slot } : []
+    }
+
+    var title: String {
+        let rest = location.flatMap { Self.title(fullTitle, without: $0) } ?? fullTitle
+        return rest.isEmpty ? String(localized: "New event") : rest
+    }
+
+    private var fullTitle: String {
+        hinted.flatMap { $0.slot == picked && !$0.title.isEmpty ? $0.title : nil } ?? reading.title
+    }
+
+    var event: NewEvent? {
+        guard let calendar, !line.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return NewEvent(title: title, slot: slot, location: place, calendarID: calendar.id)
+    }
+
+    /// Only once it has moved out of the title.
+    var place: String? { location.flatMap { Self.title(fullTitle, without: $0) == nil ? nil : $0 } }
+
+    private func lineChanged() {
+        reader.now = clock()
+        let new = reader.read(line)
+        if new.slot != reading.slot || hinted?.slot == picked { picked = nil }
+        reading = new
+        location = nil
+        hinted = nil
+    }
+
+    /// Nil when the title doesn't end in "at" that place.
+    private static func title(_ title: String, without place: String) -> String? {
+        title.range(of: #"\s+(?:at|in|@)\s+\#(NSRegularExpression.escapedPattern(for: place))$"#,
+                    options: [.regularExpression, .caseInsensitive]).map { title.replacingCharacters(in: $0, with: "") }
+    }
+
+    // MARK: - Help from the model
+
+    /// What a model makes of a line. Both phrases are copied from it word for word.
+    struct Hints: Equatable {
+        var place: String?
+        var when: String?
+        /// `when` in words the reader knows.
+        var whenPlainly: String?
+    }
+
+    /// A model can be wrong. So it only names words that are in the line, and a time it makes
+    /// out of words the reader didn't understand is offered, never filled in.
+    func apply(_ hints: Hints, to source: String) {
+        guard source == line else { return }    // written on since
+        if let when = hints.when, let plainly = hints.whenPlainly, !reader.read(when).title.isEmpty,
+           let range = line.range(of: when, options: .caseInsensitive) {
+            let new = reader.read(line.replacingCharacters(in: range, with: plainly))
+            if new.saysDay || new.saysTime, new.slot != reading.slot {
+                hinted = (new.slot, reader.read(line.replacingCharacters(in: range, with: " ")).title)
+            }
+        }
+        if let place = hints.place?.trimmingCharacters(in: .whitespaces), place.count > 1,
+           let range = line.range(of: place, options: .caseInsensitive) {
+            location = String(line[range])
+        } else if hinted != nil {
+            objectWillChange.send()
+        }
+    }
+}

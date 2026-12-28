@@ -41,7 +41,46 @@ private extension SourceEvent {
     }
 }
 
-/// A read-only view of "the user's calendar". The production implementation lives in
+/// When something is. Whole days run from midnight to the midnight after the last one.
+struct Slot: Hashable {
+    var start: Date
+    var end: Date
+    var isAllDay = false
+}
+
+/// An event to be written to a calendar.
+struct NewEvent: Equatable {
+    var title: String
+    var slot: Slot
+    var location: String?
+    var calendarID: String
+}
+
+/// An event this app has written.
+struct SavedEvent: Equatable {
+    let id: String?
+    let event: NewEvent
+}
+
+/// A calendar that events can be added to.
+struct WritableCalendar: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let cgColor: CGColor?
+}
+
+enum CalendarWriteError: LocalizedError {
+    case noCalendar, notFound
+
+    var errorDescription: String? {
+        switch self {
+        case .noCalendar: String(localized: "That calendar can't be added to any more. Choose another one.")
+        case .notFound: String(localized: "The event has changed since. Remove it in the Calendar app.")
+        }
+    }
+}
+
+/// "The user's calendar". The production implementation lives in
 /// `EventKitCalendarSource`; tests pass a fake.
 protocol CalendarSource: AnyObject {
     /// Called on the main thread when events may have changed.
@@ -50,4 +89,9 @@ protocol CalendarSource: AnyObject {
     /// Ask the provider to look for new accounts and calendars. May lead to `onChange`.
     func refresh()
     func events(from start: Date, to end: Date) -> [SourceEvent]
+    /// The user's default calendar comes first.
+    var writableCalendars: [WritableCalendar] { get }
+    func add(_ event: NewEvent) throws -> SavedEvent
+    /// Removes that one event, or throws and removes nothing.
+    func remove(_ saved: SavedEvent) throws
 }

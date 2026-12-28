@@ -20,7 +20,8 @@ struct DayReel: View {
                     if let day = store.day(at: index) {
                         DayView(day: day, today: store.today, clock: store.now, calendar: store.calendar,
                                 prominence: prominence(of: index), lead: focus(of: index),
-                                room: reel.track.viewport)
+                                room: reel.track.viewport,
+                                outline: store.outline.flatMap { $0.start < day.interval.end && $0.end > day.interval.start ? $0 : nil })
                             .equatable()
                             .background {
                                 if index == first {
@@ -84,6 +85,7 @@ private struct DayView: View, Equatable {
     let lead: Double
     /// Height of the screen it should fit on.
     let room: CGFloat
+    let outline: Outline?
 
     @State private var showingSummary = false
 
@@ -91,6 +93,7 @@ private struct DayView: View, Equatable {
     nonisolated static func == (a: DayView, b: DayView) -> Bool {
         a.day == b.day && a.today == b.today && a.calendar == b.calendar
             && a.prominence == b.prominence && a.lead == b.lead && a.room == b.room
+            && a.outline == b.outline
     }
 
     var body: some View {
@@ -103,7 +106,7 @@ private struct DayView: View, Equatable {
             }
             if prominence > 0 {
                 FeaturedDay(day: day, today: today, clock: clock, calendar: calendar,
-                            prominence: prominence, lead: lead, room: room) { showingSummary = true }
+                            prominence: prominence, lead: lead, room: room, outline: outline) { showingSummary = true }
                     .opacity(prominence * 2)
                     .accessibilityHidden(prominence <= 0.5)
             }
@@ -211,6 +214,7 @@ private struct FeaturedDay: View {
     let prominence: Double
     let lead: Double
     let room: CGFloat
+    let outline: Outline?
     let showSummary: () -> Void
 
     /// Whether the day fits on the screen with a second line under each title.
@@ -225,7 +229,7 @@ private struct FeaturedDay: View {
         // Only today depends on the time of day.
         TimelineView(.periodic(from: day.date, by: isToday ? 60 : 86_400)) { _ in
             let now = clock()
-            let strip = DayStrip(day: day, calendar: calendar, now: isToday ? now : nil)
+            let strip = DayStrip(day: day, calendar: calendar, now: isToday ? now : nil, outline: outline)
             let rows = EventRow.rows(for: day.timedEvents)
             VStack(alignment: .leading, spacing: 10) {
                 Button(action: showSummary) { heading(now) }
@@ -235,7 +239,7 @@ private struct FeaturedDay: View {
                     WholeDayBadges(events: day.allDayEvents, size: .featured, isPast: day.date < today)
                 }
                 HStack(alignment: .top, spacing: Columns.gap) {
-                    DayDial(day: day, strip: strip, calendar: calendar, now: isToday ? now : nil, size: prominence)
+                    DayDial(day: day, strip: strip, calendar: calendar, now: isToday ? now : nil, outline: outline, size: prominence)
                     VStack(alignment: .leading, spacing: BadgeSize.featured.lineSpacing) { events(rows, now) }
                         .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
                 }

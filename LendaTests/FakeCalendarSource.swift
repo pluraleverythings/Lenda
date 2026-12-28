@@ -26,6 +26,22 @@ final class FakeCalendarSource: CalendarSource {
 
     func refresh() { refreshCount += 1 }
 
+    var writableCalendars = [WritableCalendar(id: "home", title: "Home", cgColor: nil)]
+    var writeError: Error?
+
+    func add(_ event: NewEvent) throws -> SavedEvent {
+        if let writeError { throw writeError }
+        let new = SourceEvent.make(title: event.title, start: event.slot.start, end: event.slot.end,
+                                   isAllDay: event.slot.isAllDay, location: event.location)
+        events.append(new)
+        return SavedEvent(id: new.id, event: event)
+    }
+
+    func remove(_ saved: SavedEvent) throws {
+        if let writeError { throw writeError }
+        events.removeAll { $0.id == saved.id }
+    }
+
     func events(from start: Date, to end: Date) -> [SourceEvent] {
         queryCount += 1
         return events.filter { $0.start < end && $0.end > start }

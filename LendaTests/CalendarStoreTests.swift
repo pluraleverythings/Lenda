@@ -210,4 +210,53 @@ final class CalendarStoreTests: XCTestCase {
         XCTAssertEqual(store.day(at: -1)?.events.map(\.title), ["trip"])
         XCTAssertEqual(store.day(at: 0)?.events.map(\.title), ["trip", "midnight"])
     }
+
+    // MARK: - Adding
+
+    private func dinner(allDay: Bool = false) -> NewEvent {
+        let slot = allDay ? Slot(start: TestDate.date(day: 11), end: TestDate.date(day: 12), isAllDay: true)
+            : Slot(start: TestDate.date(day: 11, hour: 19), end: TestDate.date(day: 11, hour: 20))
+        return NewEvent(title: "Dinner", slot: slot, calendarID: "home")
+    }
+
+    func test_adding_showsOnItsDay_andUndoTakesOnlyThatAway() async throws {
+        let source = FakeCalendarSource()
+        source.events = [.make(title: "Dinner", start: dinner().slot.start, end: dinner().slot.end)]
+        let store = makeStore(source)
+        await store.becameActive()
+        XCTAssertEqual(store.days(inWeek: 0)[1].events.count, 1)
+
+        try store.add(dinner())
+        XCTAssertEqual(store.days(inWeek: 0)[1].events.count, 2)    // the fake never calls onChange
+        let kept = source.events[0].id
+        try store.undoAdd()
+        XCTAssertEqual(source.events.map(\.id), [kept])
+        XCTAssertEqual(store.days(inWeek: 0)[1].events.count, 1)
+        try store.undoAdd()
+        XCTAssertEqual(source.events.count, 1)
+    }
+
+    func test_aWholeDay_isOnOneDayOnly() async throws {
+        let store = makeStore()
+        await store.becameActive()
+        try store.add(dinner(allDay: true))
+        XCTAssertEqual(store.days(inWeek: 0).map(\.allDayEvents.count), [0, 1, 0, 0, 0, 0, 0])
+    }
+
+    func test_failedWrites_changeNothing_andUndoCanBeTriedAgain() async throws {
+        let source = FakeCalendarSource()
+        let store = makeStore(source)
+        await store.becameActive()
+        source.writeError = CalendarWriteError.noCalendar
+        XCTAssertThrowsError(try store.add(dinner()))
+        XCTAssertNil(store.lastAdded)
+        XCTAssertTrue(source.events.isEmpty)
+
+        source.writeError = nil
+        try store.add(dinner())
+        source.writeError = CalendarWriteError.notFound
+        XCTAssertThrowsError(try store.undoAdd())
+        XCTAssertNotNil(store.lastAdded)
+        XCTAssertEqual(source.events.count, 1)
+    }
 }

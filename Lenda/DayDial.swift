@@ -8,6 +8,8 @@ struct DayDial: View {
     let calendar: Calendar
     /// Set on today.
     var now: Date?
+    /// An event being written, drawn as an empty band.
+    var outline: Outline?
     /// From a thin line of bands (0) to the full dial (1).
     var size: Double = 1
 
@@ -40,6 +42,13 @@ struct DayDial: View {
 
             guard size > 0 else { return }
             context.opacity = size
+            if let outline {
+                let top = min(y(outline.start), canvas.height - 6)
+                let band = CGRect(x: track.minX, y: top, width: trackWidth, height: max(6, y(outline.end) - top))
+                let shape = Path(roundedRect: band.insetBy(dx: 1, dy: 1), cornerRadius: 3)
+                context.fill(shape, with: .color(DR.key.opacity(0.85)))
+                context.stroke(shape, with: .color(outline.color), style: StrokeStyle(lineWidth: 2, dash: [4, 2.5]))
+            }
             for tick in strip.ticks {
                 let label = Text(ClockTime(tick).hour)
                     .font(.custom("Helvetica Neue", fixedSize: 11)).foregroundStyle(DR.inkSecondary)

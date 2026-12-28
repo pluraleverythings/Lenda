@@ -9,6 +9,10 @@ struct AgendaView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var pickingDate = false
     @State private var pickedDate = Date()
+    @State private var draft: EventDraft?
+    @State private var undoProblem: String?
+    /// The day the draft last turned the page to. Scrolling away from it is fine.
+    @State private var turnedTo: Int?
 
     init(store: CalendarStore) {
         self.store = store
@@ -29,6 +33,16 @@ struct AgendaView: View {
             }
             .ignoresSafeArea(edges: .bottom)
         }
+        .overlay(alignment: .bottom) { addBar.ignoresSafeArea(.keyboard) }
+        .overlay(alignment: .bottom) {
+            if let draft {
+                EventComposer(store: store, draft: draft) { self.draft = nil }
+                    .id(ObjectIdentifier(draft))
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+                    .onReceive(draft.objectWillChange.receive(on: RunLoop.main)) { turn(to: draft) }
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: draft == nil)
         // The index, not the date: a new time zone gives the same day another midnight.
         .onChange(of: todayIndex) { old, new in
             // Someone looking at today when it rolls over still wants today.
@@ -39,6 +53,65 @@ struct AgendaView: View {
             reel.isZoomed ? .impact(flexibility: .rigid, intensity: 0.8) : .selection
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: reel.isZoomed) { _, isZoomed in isZoomed }
+    }
+
+    // MARK: - Adding
+
+    /// The key to add with and, after that, what was added.
+    private var addBar: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            if draft == nil, let added = store.lastAdded { undo(added) }
+            Spacer(minLength: 0)
+            AddKey(write: { compose() }, speak: { compose(speaking: true) }, finishSpeaking: {
+                // Let go before it was listening: carry on until told to stop.
+                if draft?.voice.state == .listening { draft?.voice.stop() }
+            })
+            // It stays in place under the panel, because the finger may still be on it.
+            .accessibilityHidden(draft != nil)
+        }
+        .padding(.horizontal, DR.horizontalPadding)
+        .padding(.bottom, 8)
+        .onChange(of: reel.topDay) { old, _ in
+            if let added = store.lastAdded, old == store.dayIndex(for: added.event.slot.start) { store.forgetAdded() }
+        }
+        .sensoryFeedback(.success, trigger: store.lastAdded) { $1 != nil }
+    }
+
+    private func undo(_ added: SavedEvent) -> some View {
+        HStack(spacing: 12) {
+            Text(undoProblem ?? String(localized: "Added \(added.event.title)")).lineLimit(undoProblem == nil ? 1 : 3)
+                .foregroundStyle(undoProblem == nil ? DR.ink : DR.error)
+            Button {
+                do { try store.undoAdd() } catch { undoProblem = error.localizedDescription }
+            } label: {
+                Text("Undo").fontWeight(.semibold).foregroundStyle(DR.accentInk)
+                    .frame(minHeight: 44).contentShape(Rectangle().inset(by: -8))
+            }
+            .buttonStyle(.plain)
+        }
+        .font(DR.type(.subheadline))
+        .padding(.horizontal, 16)
+        .background { RoundedRectangle(cornerRadius: 22).fill(DR.key).shadow(color: .black.opacity(0.25), radius: 5, y: 1) }
+        .padding(.bottom, 6)
+    }
+
+    private func compose(speaking: Bool = false) {
+        guard draft == nil else { return }
+        store.forgetAdded()
+        undoProblem = nil
+        let reader = EventReader(now: store.now(), day: store.date(at: reel.topDay), calendar: store.calendar)
+        let draft = EventDraft(reader: reader, calendar: store.writableCalendars.first, clock: store.now)
+        if speaking { draft.voice.start() }
+        turnedTo = reel.topDay
+        self.draft = draft
+    }
+
+    /// Follows the day being written about, unless a finger is busy with the page.
+    private func turn(to draft: EventDraft) {
+        let day = store.dayIndex(for: draft.slot.start)
+        guard day != turnedTo else { return }
+        turnedTo = day
+        if day != reel.topDay, !reel.isHeld { show(draft.slot.start) }
     }
 
     // MARK: - Header
@@ -117,6 +190,50 @@ struct AgendaView: View {
         let target = store.dayIndex(for: date)
         // Rolling past hundreds of days is slow and shows nothing useful.
         reel.move(to: Double(target), animated: abs(target - reel.topDay) <= 14 && !reduceMotion)
+    }
+}
+
+/// Tap to write, hold to speak.
+private struct AddKey: View {
+    let write: () -> Void
+    let speak: () -> Void
+    let finishSpeaking: () -> Void
+
+    @GestureState private var isTouched = false
+    @State private var isSpeaking = false
+
+    var body: some View {
+        Image(systemName: "plus")
+            .font(.system(size: 24, weight: .medium))
+            .foregroundStyle(DR.onAccentKey)
+            .frame(width: 60, height: 60)
+            .background { Circle().fill(DR.accentKey).shadow(color: .black.opacity(0.35), radius: 4, y: 2) }
+            .scaleEffect(isTouched ? 0.94 : 1)
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .updating($isTouched) { drag, isTouched, _ in
+                    isTouched = isSpeaking || hypot(drag.translation.width, drag.translation.height) < 40
+                }
+                .onEnded { drag in
+                    // Sliding off lets go without pressing, like any key.
+                    if !isSpeaking, hypot(drag.translation.width, drag.translation.height) < 40 { write() }
+                })
+            .task(id: isTouched) {
+                if isTouched, VoiceInput.isSupported {
+                    try? await Task.sleep(for: .seconds(0.35))
+                    guard !Task.isCancelled else { return }
+                    isSpeaking = true
+                    speak()
+                } else if isSpeaking {
+                    isSpeaking = false
+                    finishSpeaking()
+                }
+            }
+            .accessibilityElement()
+            .accessibilityLabel("New event")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, write)
+            .accessibilityActions { if VoiceInput.isSupported { Button("Speak a new event", action: speak) } }
     }
 }
 

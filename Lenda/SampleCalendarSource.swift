@@ -46,8 +46,26 @@ final class SampleCalendarSource: CalendarSource {
             result += events(inWeek: week)
             week = calendar.date(byAdding: .weekOfYear, value: 1, to: week)!
         }
-        return result.filter { $0.start < end && $0.end > start }
+        return (result + added).filter { $0.start < end && $0.end > start }
     }
+
+    // MARK: - Adding
+
+    private var added: [SourceEvent] = []
+
+    var writableCalendars: [WritableCalendar] {
+        [Self.home, Self.work, Self.family].map { WritableCalendar(id: Self.name(of: $0), title: Self.name(of: $0), cgColor: $0) }
+    }
+
+    func add(_ event: NewEvent) throws -> SavedEvent {
+        let id = "added-\(added.count)"
+        added.append(SourceEvent(id: id, title: event.title, start: event.slot.start, end: event.slot.end,
+                                 isAllDay: event.slot.isAllDay, location: event.location, calendarName: event.calendarID,
+                                 cgColor: writableCalendars.first { $0.id == event.calendarID }?.cgColor, isReadOnly: false))
+        return SavedEvent(id: id, event: event)
+    }
+
+    func remove(_ saved: SavedEvent) throws { added.removeAll { $0.id == saved.id } }
 
     // MARK: - Weeks
 

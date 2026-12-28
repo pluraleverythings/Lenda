@@ -1,24 +1,31 @@
-import Foundation
+import SwiftUI
+
+/// Where an event that isn't saved yet would go.
+struct Outline: Equatable {
+    let start: Date
+    let end: Date
+    let color: Color
+}
 
 /// The to-scale window behind a day's dial: 08:00–20:00, stretched to whole hours when
-/// something happens outside it, or when it is now outside it.
+/// something happens outside it, or when it is now outside it. An outline counts too.
 struct DayStrip: Equatable {
     let window: DateInterval
     /// Every third hour inside the window.
     let ticks: [Date]
 
-    init(day: DayBucket, calendar: Calendar, now: Date? = nil) {
+    init(day: DayBucket, calendar: Calendar, now: Date? = nil, outline: Outline? = nil) {
         func hour(_ h: Int) -> Date {
             h >= 24 ? day.interval.end
                 : calendar.date(bySettingHour: h, minute: 0, second: 0, of: day.date) ?? day.date
         }
         var first = 8, last = 20
-        for event in day.timedEvents {
-            first = min(first, event.startsEarlier ? 0 : calendar.component(.hour, from: event.start))
-            if event.end >= day.interval.end {
+        for (start, end) in day.timedEvents.map({ ($0.start, $0.end) }) + (outline.map { [($0.start, $0.end)] } ?? []) {
+            first = min(first, start < day.interval.start ? 0 : calendar.component(.hour, from: start))
+            if end >= day.interval.end {
                 last = 24
             } else {
-                let end = calendar.dateComponents([.hour, .minute], from: event.end)
+                let end = calendar.dateComponents([.hour, .minute], from: end)
                 last = max(last, (end.hour ?? 0) + ((end.minute ?? 0) > 0 ? 1 : 0))
             }
         }
