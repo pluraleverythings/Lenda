@@ -37,6 +37,8 @@ beside them, with the year in the corner.
   hold + and say it. The page turns to that day and the event is sketched on its dial. If a
   line can be read two ways, the other one is a tap away. Nothing is saved until you press
   Add, and for a few seconds after that Undo takes it back.
+- **Or point at a time.** Rest a finger on an empty part of a dial, on a day or in the week, slide
+  to the right quarter of an hour and let go. Then all that is left to write is what it is.
 - **A week on one page.** The **week** key puts a dial per day side by side on one scale, with
   whole-day events as bars across the days they take. The dials stay while the list below
   scrolls. It opens at the present, with the next event on a key of its own, and has each

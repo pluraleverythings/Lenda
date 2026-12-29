@@ -146,6 +146,8 @@ private struct WeekPage: View {
             .overlay {
                 EventFinder(tapped: { if let day = shape.day(at: $0) { open(day) } }) {
                     shape.find($0, height: $1, now: now, knowledge: store.knowledge)
+                } sketch: {
+                    shape.sketch(at: $0, height: $1)
                 }
             }
         }
@@ -232,6 +234,11 @@ struct WeekShape {
         guard knowledge == .all, let day = day(at: point) else { return nil }
         return dials.first { $0.day.id == day.id }?.freeTime(at: point, now: now)
     }
+
+    func sketch(at point: CGPoint, height: CGFloat) -> Found? {
+        let day = day(at: point)
+        return week.days.firstIndex { $0.id == day?.id }.flatMap { dial($0, height: height).sketch(at: point) }
+    }
 }
 
 /// One dial of them, or the only one.
@@ -243,11 +250,30 @@ struct DialShape {
     var events: [Found] { DayDial.bands(of: day, on: strip, in: frame).map { .event($0.event, $0.band) } }
 
     func freeTime(at point: CGPoint, now: Date) -> Found? {
-        guard frame.minY...frame.maxY ~= point.y else { return nil }
-        let date = strip.window.start + Double((point.y - frame.minY) / frame.height) * strip.window.duration
-        guard let free = FreeTime(around: date, in: day, now: now) else { return nil }
-        let top = CGFloat(strip.fraction(free.start)) * frame.height, bottom = CGFloat(strip.fraction(free.end)) * frame.height
-        return .free(free, CGRect(x: frame.minX, y: frame.minY + top, width: frame.width, height: bottom - top))
+        guard frame.minY...frame.maxY ~= point.y, let free = FreeTime(around: date(at: point), in: day, now: now) else { return nil }
+        return .free(free, band(free.start, free.end))
+    }
+
+    /// An event of an hour from the nearest quarter on, or up to what comes next. Nil well off the
+    /// dial, which is the way to think better of it.
+    func sketch(at point: CGPoint) -> Found? {
+        guard frame.insetBy(dx: -44, dy: -24).contains(point) else { return nil }
+        let quarter = 900.0, day = day
+        let latest = strip.window.end - quarter
+        let start = min(latest, max(strip.window.start, Date(timeIntervalSinceReferenceDate:
+            (date(at: point).timeIntervalSinceReferenceDate / quarter).rounded() * quarter)))
+        let next = day.busy.map(\.start).filter { $0 > start }.min() ?? .distantFuture
+        let end = max(start + quarter, min(start + 3600, next))
+        return .new(Slot(start: start, end: end), band(start, end))
+    }
+
+    private func date(at point: CGPoint) -> Date {
+        strip.window.start + Double((point.y - frame.minY) / frame.height) * strip.window.duration
+    }
+
+    private func band(_ start: Date, _ end: Date) -> CGRect {
+        let top = CGFloat(strip.fraction(start)) * frame.height, bottom = CGFloat(strip.fraction(end)) * frame.height
+        return CGRect(x: frame.minX, y: frame.minY + top, width: frame.width, height: bottom - top)
     }
 }
 
@@ -255,18 +281,22 @@ struct DialShape {
 enum Found {
     case event(DayEvent, CGRect)
     case free(FreeTime, CGRect)
+    /// Not there yet.
+    case new(Slot, CGRect)
 
     var frame: CGRect {
-        switch self { case .event(_, let frame), .free(_, let frame): frame }
+        switch self { case .event(_, let frame), .free(_, let frame), .new(_, let frame): frame }
     }
 
     var event: DayEvent? { if case .event(let event, _) = self { event } else { nil } }
+    var slot: Slot? { if case .new(let slot, _) = self { slot } else { nil } }
 
     /// Tells one from another, for the click between them.
     var id: String {
         switch self {
         case .event(let event, _): event.id
         case .free(let free, _): "\(free.end)"    // the start of today's moves with now
+        case .new(let slot, _): "new \(slot.start)"
         }
     }
 
@@ -280,26 +310,44 @@ enum Found {
     }
 }
 
-/// Names what is under a finger that rests on the dials or slides over them.
+/// Names what is under a finger that rests on the dials or slides over them. One that keeps still
+/// where it began to, with nothing on there, sketches a new event: it slides to its time and is
+/// written once the finger lifts.
 struct EventFinder: View {
     /// Of the part that feels the finger, from the left. All of it by default.
     var width: CGFloat?
     var tapped: (CGPoint) -> Void = { _ in }
     /// For a point, and the height there is.
     let find: (CGPoint, CGFloat) -> Found?
+    let sketch: (CGPoint, CGFloat) -> Found?
 
+    @EnvironmentObject private var store: CalendarStore
     @State private var finger: CGPoint?
+    /// Where the hold began, until it moves from there.
+    @State private var rest: CGPoint?
+    @State private var isSketching = false
 
     var body: some View {
         GeometryReader { proxy in
-            let found = finger.flatMap { find($0, proxy.size.height) }
-            TouchReader(tapped: tapped, held: { finger = $0 })
+            let found = finger.flatMap { isSketching ? sketch($0, proxy.size.height) : find($0, proxy.size.height) }
+            TouchReader(tapped: tapped, held: { point in
+                if finger == nil { rest = point }
+                if let from = rest, point.map({ hypot($0.x - from.x, $0.y - from.y) > 8 }) ?? true { rest = nil }
+                finger = point
+                if point == nil { isSketching = false }
+            }, lifted: { if let slot = found?.slot { store.wanted = slot } })
                 .frame(width: width)
+                .task(id: rest) {
+                    guard let rest else { return }
+                    try? await Task.sleep(for: .seconds(0.45))
+                    if self.rest == rest, find(rest, proxy.size.height)?.event == nil { isSketching = true }
+                }
                 .overlay(alignment: .topLeading) {
                     if let found {
-                        let isFree = found.event == nil
+                        let isDashed = found.event == nil, isNew = found.slot != nil
                         RoundedRectangle(cornerRadius: 2)
-                            .stroke(isFree ? DR.inkSecondary : DR.ink, style: StrokeStyle(lineWidth: 2, dash: isFree ? [4, 2.5] : []))
+                            .stroke(isNew ? DR.accent : isDashed ? DR.inkSecondary : DR.ink, style: StrokeStyle(lineWidth: 2, dash: isDashed ? [4, 2.5] : []))
+                            .background { if isNew { DR.key.opacity(0.85) } }
                             .frame(width: found.frame.width, height: found.frame.height)
                             .offset(x: found.frame.minX, y: found.frame.minY)
                     }
@@ -318,8 +366,9 @@ struct EventFinder: View {
                     }
                 }
                 .sensoryFeedback(trigger: found?.id) { _, new in
-                    new == nil ? nil : found?.event == nil ? .impact(flexibility: .soft, intensity: 0.5) : .selection
+                    new == nil ? nil : found?.event != nil || isSketching ? .selection : .impact(flexibility: .soft, intensity: 0.5)
                 }
+                .sensoryFeedback(.impact(weight: .medium), trigger: isSketching) { $1 }
         }
     }
 }
@@ -335,6 +384,8 @@ private struct Tip: View {
                 lines(event.title, event.spanText)
             case .free(let free, _):
                 lines(free.title, free.detail)
+            case .new(let slot, _):
+                lines("\(slot.start.formatted(.clockTime))–\(slot.end.formatted(.clockTime))", String(localized: "New event"))
             }
         }
         .dynamicTypeSize(...DR.largestLabel)
@@ -358,6 +409,8 @@ private struct TouchReader: UIViewRepresentable {
     let tapped: (CGPoint) -> Void
     /// Where the finger is, and nil when it lifts.
     let held: (CGPoint?) -> Void
+    /// By itself, before that. Not when something else took the touch away.
+    let lifted: () -> Void
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
@@ -381,6 +434,7 @@ private struct TouchReader: UIViewRepresentable {
 
         @objc func hold(_ hold: UILongPressGestureRecognizer) {
             let isDown = hold.state == .began || hold.state == .changed
+            if hold.state == .ended { reader.lifted() }
             reader.held(isDown ? hold.location(in: hold.view) : nil)
         }
     }

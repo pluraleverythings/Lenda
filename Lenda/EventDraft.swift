@@ -12,8 +12,20 @@ final class EventDraft: ObservableObject {
     /// Named by the model.
     @Published private var location: String?
     @Published private(set) var reading: Reading
-    /// Set by hand, until the line says something else.
-    @Published var picked: Slot?
+    /// Set by hand, and what the line said then.
+    @Published private var pick: (slot: Slot, over: Slot)?
+
+    /// Set by hand. It holds while the line says what it said then, so that a word half written
+    /// ("Drinks with fri") only hides it. A length without a time is counted from it.
+    var picked: Slot? {
+        get {
+            guard let pick else { return nil }
+            if pick.over == reading.slot { return pick.slot }
+            guard let length = reading.length, !reading.saysDay, !pick.slot.isAllDay else { return nil }
+            return Slot(start: pick.slot.start, end: pick.slot.start + length)
+        }
+        set { pick = newValue.map { ($0, reading.slot) } }
+    }
 
     /// The model's idea of when, and the title without the words it came from.
     private var hinted: (slot: Slot, title: String)?
@@ -26,6 +38,13 @@ final class EventDraft: ObservableObject {
     }
 
     var slot: Slot { picked ?? reading.slot }
+
+    /// Moves it to a time pointed at on a dial, and what is written from here on to that day.
+    func point(at slot: Slot) {
+        reader.day = reader.calendar.startOfDay(for: slot.start)
+        reading = reader.read(line)
+        picked = slot
+    }
 
     /// The other ways to read the line. Empty when it is clear, or set by hand.
     var alternatives: [Slot] {
@@ -53,7 +72,7 @@ final class EventDraft: ObservableObject {
     private func lineChanged() {
         reader.now = clock()
         let new = reader.read(line)
-        if new.slot != reading.slot || hinted?.slot == picked { picked = nil }
+        if let hinted, hinted.slot == picked { pick = nil }
         reading = new
         location = nil
         hinted = nil

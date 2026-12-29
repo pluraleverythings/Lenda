@@ -36,6 +36,22 @@ final class EventDraftTests: XCTestCase {
         XCTAssertEqual(start(draft).hour, 15)
     }
 
+    /// At "Drinks with fri" the line says Friday, for a moment.
+    func test_timePointedAt_outlivesAWordHalfWritten() {
+        let draft = draft("")
+        let tuesday = TestDate.date(year: 2026, month: 12, day: 29, hour: 15)
+        let slot = Slot(start: tuesday, end: tuesday + 3600)
+        draft.point(at: slot)
+        for letter in "Drinks with fri" { draft.line.append(letter) }
+        XCTAssertNotEqual(draft.slot, slot)
+        for letter in "ends" { draft.line.append(letter) }
+        XCTAssertEqual(draft.slot, slot)
+        draft.line = "Call for 30 minutes"
+        XCTAssertEqual(draft.slot, Slot(start: tuesday, end: tuesday + 1800))
+        draft.line = "Call at 4pm"    // on the day pointed at
+        XCTAssertEqual(start(draft), DateComponents(day: 29, hour: 16, minute: 0))
+    }
+
     func test_choosingAnAlternative_canBeTakenBack() {
         let draft = draft("Dinner tomorrow at 8")
         let first = draft.slot

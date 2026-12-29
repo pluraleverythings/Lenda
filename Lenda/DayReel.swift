@@ -302,12 +302,15 @@ struct FeaturedDay: View {
                     }
                 }
                 .overlay {
+                    let track = DayDial.track(1)
+                    let shape = { DialShape(day: day, strip: strip, frame: CGRect(x: track.lowerBound, y: 0, width: track.upperBound - track.lowerBound, height: $0)) }
                     EventFinder(width: DayDial.width) { finger, height in
-                        let track = DayDial.track(1)
-                        let shape = DialShape(day: day, strip: strip, frame: CGRect(x: track.lowerBound, y: 0, width: track.upperBound - track.lowerBound, height: height))
+                        let shape = shape(height)
                         // Up and down is all that counts, also once the finger has strayed.
                         let point = CGPoint(x: min(max(finger.x, track.lowerBound), track.upperBound - 1), y: finger.y)
                         return Found.nearest(to: point, in: shape.events) ?? (knowledge == .all ? shape.freeTime(at: point, now: now) : nil)
+                    } sketch: {
+                        shape($1).sketch(at: $0)
                     }
                 }
             }

@@ -8,6 +8,8 @@ struct Reading: Equatable {
     var alternatives: [Slot] = []
     var saysDay = false
     var saysTime = false
+    /// Said without a time to start from.
+    var length: TimeInterval?
     /// Mentions a repeat, which isn't supported.
     var repeats = false
 }
@@ -18,7 +20,7 @@ struct Reading: Equatable {
 struct EventReader {
     var now: Date
     /// The day meant when the line names none.
-    let day: Date
+    var day: Date
     let calendar: Calendar
     /// Whether 5/1 is the fifth of January.
     var dayFirst = DateFormatter.dateFormat(fromTemplate: "dM", options: 0, locale: .current)?.hasPrefix("d") ?? true
@@ -231,6 +233,7 @@ struct EventReader {
             let hour = calendar.isDate(chosen, inSameDayAs: now) ? calendar.component(.hour, from: now) + 1 : 9
             let start = time(Clock(hour: hour), on: chosen)
             reading.slot = Slot(start: start, end: start + length)
+            reading.length = length
             reading.alternatives = [wholeDays(chosen, 1)]
         } else if isUntil, chosen > self.day {
             reading.slot = wholeDays(self.day, (calendar.dateComponents([.day], from: self.day, to: chosen).day ?? 0) + 1)

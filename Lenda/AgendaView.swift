@@ -91,6 +91,11 @@ struct AgendaView: View {
         .overlay {
             if showsSettings { Color.clear.contentShape(Rectangle()).onTapGesture { showsSettings = false }.accessibilityHidden(true).ignoresSafeArea() }
         }
+        .onChange(of: store.wanted) { _, slot in
+            guard let slot else { return }
+            store.wanted = nil
+            compose(at: slot)
+        }
         // Up here, so that a page redrawn by a sync doesn't take the screen away mid-edit.
         .sheet(item: Binding { store.opened } set: { if $0 == nil { store.closeOpened() } }) { event in
             EventSheet(store: store, event: event)
@@ -210,8 +215,16 @@ struct AgendaView: View {
         .background { RoundedRectangle(cornerRadius: 22).fill(DR.key).shadow(color: .black.opacity(0.25), radius: 5, y: 1) }
     }
 
-    private func compose(speaking: Bool = false) {
-        guard draft == nil else { return }
+    /// At a time that was pointed at, or else on the day in focus.
+    private func compose(speaking: Bool = false, at slot: Slot? = nil) {
+        if draft == nil { open(speaking: speaking) }
+        guard let slot, let draft else { return }
+        draft.point(at: slot)
+        turnedTo = nil
+        turn(to: draft)
+    }
+
+    private func open(speaking: Bool) {
         reel.finishRun()
         reel.isZoomed = false
         store.forgetAdded()

@@ -19,6 +19,8 @@ final class CalendarStore: ObservableObject {
     @Published private(set) var lastAdded: SavedEvent?
     /// The event being written, to be sketched on its day.
     @Published var outline: Outline?
+    /// Where a finger on a dial asked for a new event.
+    @Published var wanted: Slot?
     /// The event whose own screen is open.
     @Published private(set) var opened: DayEvent?
     /// By identifier. Their events are left out everywhere.

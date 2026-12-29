@@ -82,6 +82,21 @@ final class WeekTests: XCTestCase {
         XCTAssertEqual(FreeTime.until(today: days([holiday])[0], later: days([holiday])[1...], calendar: calendar), "for two weeks")
     }
 
+    func testAFingerThatRests_sketchesAnHour_upToWhatComesNext() {
+        let day = week([event("Lunch", at(1, 13), at(1, 14)), event("Holiday", at(1, 0), at(2, 0), allDay: true)]).days[1]
+        // Eight to eight, ten points an hour.
+        let shape = DialShape(day: day, strip: DayStrip(day: day, calendar: calendar), frame: CGRect(x: 0, y: 5, width: 30, height: 120))
+        func slot(_ hour: Double) -> Slot? { shape.sketch(at: CGPoint(x: 10, y: 5 + (hour - 8) * 10))?.slot }
+        XCTAssertEqual(slot(9), Slot(start: at(1, 9), end: at(1, 10)))
+        XCTAssertEqual(slot(9.1), Slot(start: at(1, 9), end: at(1, 10)), "to the quarter")
+        XCTAssertEqual(slot(12.5), Slot(start: at(1, 12) + 1800, end: at(1, 13)), "not into lunch")
+        XCTAssertEqual(slot(7), Slot(start: at(1, 8), end: at(1, 9)), "a little off the dial")
+        XCTAssertEqual(slot(20)?.start, at(1, 20) - 900)
+        XCTAssertNil(slot(24), "slid away from it")
+        XCTAssertNil(shape.sketch(at: CGPoint(x: 80, y: 15)), "slid off sideways")
+        XCTAssertEqual(shape.sketch(at: CGPoint(x: 10, y: 15))?.frame, CGRect(x: 0, y: 15, width: 30, height: 10))
+    }
+
     func testAFingerFindsFreeTime_unlessACalendarIsHidden() {
         let week = week([event("A", at(0, 9), at(0, 13))])
         let shape = WeekShape(week: week, left: 10, track: 40, gap: 10)
