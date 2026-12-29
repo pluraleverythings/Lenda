@@ -57,7 +57,7 @@ struct TimeBadge: View {
             if event.startsEarlier, !hangsArrow { arrow }
             ClockText(time: ClockTime(event.startsEarlier ? event.end : event.start), size: size)
         }
-        .overlay(alignment: .leading) { if event.startsEarlier, hangsArrow { arrow.alignmentGuide(.leading) { $0[.trailing] + 10 } } }
+        .overlay(alignment: .leading) { if event.startsEarlier, hangsArrow { arrow.frame(width: 0, alignment: .trailing).offset(x: -10) } }
         .padding(.leading, size == .featured ? 8 : 0)
         .padding(.trailing, size == .featured ? 4 : 0)
         // The text beside it needs the width more.
