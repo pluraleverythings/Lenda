@@ -7,7 +7,7 @@ struct SettingsSheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The same pages as the App Store's, in fastlane/metadata.
-    private static let pages = URL(string: "https://github.com/pluraleverythings/Lenda/blob/claude/mcp-list-uWEUp/docs")!
+    private static let pages = URL(string: "https://github.com/pluraleverythings/Lenda/blob/HEAD/docs")!
 
     var body: some View {
         ScrollView {
