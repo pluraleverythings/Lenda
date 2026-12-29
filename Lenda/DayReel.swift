@@ -184,12 +184,13 @@ private struct PlainDay: View {
                 ForEach(day.timedEvents) { event in
                     EventButton(event: event, gap: 4) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            TimeBadge(event: event, size: .plain, hangsArrow: true).frame(minWidth: timeWidth, alignment: .leading)
+                            TimeBadge(event: event, size: .plain, hangsArrow: true).padding(.leading, 8).frame(minWidth: timeWidth, alignment: .leading)
                             Text(event.title).font(DR.type(.footnote))
                         }
                         .foregroundStyle(event.end <= now ? DR.inkSecondary : DR.ink)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(alignment: .leading) { event.color.opacity(event.end <= now ? 0.5 : 1).frame(width: 4) }
                     }
                 }
             }

@@ -29,7 +29,8 @@ beside them, with the year in the corner.
   calendar is hidden it never says free, because it can't know.
 - **The hand shows what has gone by.** Open the app again later and it travels to now from where
   you last saw it.
-- **The other days are plain text:** date, hours and titles, beside a thin line of when.
+- **The other days are plain text:** date, hours and titles, each with a bar in the colour of its
+  calendar, beside a thin line of when.
   Whole-day events are small and grey with no key under them, as in a large day. An empty day is
   one line.
 - **Add an event by writing one line.** Tap + and write "Lunch with Ana tomorrow at 1", or

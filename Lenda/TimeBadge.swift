@@ -48,7 +48,8 @@ struct ClockText: View {
 struct TimeBadge: View {
     let event: DayEvent
     let size: BadgeSize
-    /// Puts the arrow of an event from an earlier day outside, so that the hours line up.
+    /// Puts the arrow of an event from an earlier day outside, before the bar in the calendar's
+    /// colour, so that the hours line up.
     var hangsArrow = false
 
     var body: some View {
@@ -56,7 +57,7 @@ struct TimeBadge: View {
             if event.startsEarlier, !hangsArrow { arrow }
             ClockText(time: ClockTime(event.startsEarlier ? event.end : event.start), size: size)
         }
-        .overlay(alignment: .leading) { if event.startsEarlier, hangsArrow { arrow.offset(x: -14) } }
+        .overlay(alignment: .leading) { if event.startsEarlier, hangsArrow { arrow.offset(x: -22) } }
         .padding(.leading, size == .featured ? 8 : 0)
         .padding(.trailing, size == .featured ? 4 : 0)
         // The text beside it needs the width more.
