@@ -10,6 +10,7 @@ struct YearKnob: View {
     @ObservedObject var store: CalendarStore
     let reel: Reel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
 
     /// Finger travel per day when enlarged. Half of what a day takes, so the knob turns
     /// towards the finger and more days are in reach.
@@ -44,6 +45,7 @@ struct YearKnob: View {
                 try? await Task.sleep(for: .seconds(0.16))    // no longer than telling it from a tap or a turn takes
                 if !Task.isCancelled { enlarge() }
             }
+            .onChange(of: isEnabled) { if !isEnabled { release() } }
             .onChange(of: isTouched) { _, isTouched in if !isTouched { release() } }
             .onChange(of: reel.dialDay) { old, new in
                 if let notch = Notch.passed(from: old, to: new, of: notch) { clicks.play(notch, isChoice: reel.isZoomed) }
@@ -61,7 +63,7 @@ struct YearKnob: View {
         DragGesture(minimumDistance: 0)
             .updating($isTouched) { _, isTouched, _ in isTouched = true }
             .onChanged { drag in
-                guard Knob.isOnRim(drag.startLocation) else { return }    // a key on the cap that is off
+                guard isEnabled, Knob.isOnRim(drag.startLocation) else { return }    // a key on the cap that is off
                 let at = Knob.along(drag.location)
                 guard let grip else {
                     hasCaught = reel.stopWheel()

@@ -8,12 +8,14 @@ struct WeekReel: View, Equatable {
     let showsWeekend: Bool
     /// Goes up each time the list has to return to now.
     let homing: Int
+    /// A day the list has to go to instead.
+    let picked: Date?
     /// To another week.
     let turn: (Int) -> Void
     let open: (DayBucket) -> Void
 
     nonisolated static func == (old: Self, new: Self) -> Bool {
-        old.week == new.week && old.showsWeekend == new.showsWeekend && old.homing == new.homing
+        old.week == new.week && old.showsWeekend == new.showsWeekend && old.homing == new.homing && old.picked == new.picked
     }
 
     var body: some View {
@@ -25,7 +27,7 @@ struct WeekReel: View, Equatable {
                     // that is swapped for another during a swipe makes the pager skip a week.
                     Color.clear.overlay {
                         if abs(index - week) <= 1 {
-                            WeekPage(store: store, index: index, showsWeekend: showsWeekend, homing: homing,
+                            WeekPage(store: store, index: index, showsWeekend: showsWeekend, homing: homing, picked: picked,
                                      bottomInset: proxy.safeAreaInsets.bottom, open: open)
                         }
                     }
@@ -44,6 +46,7 @@ private struct WeekPage: View {
     let index: Int
     let showsWeekend: Bool
     let homing: Int
+    let picked: Date?
     let bottomInset: CGFloat
     let open: (DayBucket) -> Void
 
@@ -99,13 +102,16 @@ private struct WeekPage: View {
             .scrollIndicators(.hidden)
             .accessibilityHidden(!isInSight)    // here, because set further out it would show the dials
             .onAppear { home(scroller, week) }
+            .onChange(of: picked) { if picked != nil { home(scroller, week) } }
             .onChange(of: homing) { withAnimation(reduceMotion ? nil : .snappy) { home(scroller, week) } }
         }
     }
 
     /// With today out of sight, what comes next is the closest there is.
     private func home(_ scroller: ScrollViewProxy, _ week: Week) {
-        if week.days.contains(where: { $0.date == store.today }) {
+        if let picked, let day = week.days.first(where: { $0.date <= picked && picked < $0.interval.end }) {
+            scroller.scrollTo(day.id, anchor: .top)
+        } else if week.days.contains(where: { $0.date == store.today }) {
             scroller.scrollTo(NowMarker.anchorID, anchor: .center)
         } else if let next = week.next {
             scroller.scrollTo(next.id, anchor: .center)

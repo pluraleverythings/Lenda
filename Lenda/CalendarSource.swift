@@ -17,6 +17,10 @@ struct SourceEvent: Equatable {
     let isReadOnly: Bool
     /// Cancelled, or an invitation that was declined.
     var isOff = false
+
+    /// The same for every time of a repeating event. EventKit adds the original date to the
+    /// identifier of one that was changed by itself.
+    var series: String { id.components(separatedBy: "/RID=")[0] }
 }
 
 /// Calendars can be shared or published as availability only. Next to the calendar they

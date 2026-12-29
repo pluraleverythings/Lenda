@@ -26,6 +26,11 @@ struct AgendaView: View {
     /// The event on its way from the panel to its dial.
     @State private var flight: Flight?
     @Namespace private var keys
+    /// While it is open, in the place of the page and its keys.
+    @State private var search: EventSearch?
+    /// The day of what was picked there, until the week's list has gone to it.
+    @State private var picked: Date?
+    @Namespace private var headerSpace
 
     init(store: CalendarStore) {
         self.store = store
@@ -49,11 +54,11 @@ struct AgendaView: View {
             header
             // Both stay, one of them out of sight: building either takes long enough to feel.
             ZStack {
-                DayScroller(reel: reel, isShown: !showsWeek) { DayReel(store: store, reel: reel).environmentObject(store) }    // it is hosted apart
+                DayScroller(reel: reel, isShown: !showsWeek && search == nil) { DayReel(store: store, reel: reel).environmentObject(store) }    // it is hosted apart
                     .ignoresSafeArea(edges: .bottom)
-                    .shown(!showsWeek)
+                    .shown(!showsWeek && search == nil)
                 if let week = showsWeek ? topWeek : restingWeek {
-                    WeekReel(store: store, week: week, showsWeekend: weekendIsOut, homing: homing, turn: { week in
+                    WeekReel(store: store, week: week, showsWeekend: weekendIsOut, homing: homing, picked: picked, turn: { week in
                         reel.move(to: Double(store.mainDay(inWeek: week, showsWeekend: weekendIsOut)))
                     }, open: { day in
                         reel.move(to: Double(store.dayIndex(for: day.date)))
@@ -62,13 +67,26 @@ struct AgendaView: View {
                     .equatable()    // or it is worked out again for every step of a scroll
                     .environment(\.isInSight, weekIsInSight)
                     .environmentObject(store)
-                    .shown(showsWeek)
+                    .shown(showsWeek && search == nil)
+                }
+                if let search {
+                    SearchResults(store: store, search: search) { date in
+                        closeSearch()
+                        bringOutWeekend(for: date)
+                        if showsWeek { picked = date }
+                        show(date)
+                    }
+                    .id(ObjectIdentifier(search))    // opened again while closing, it is another one
                 }
             }
-            .task(id: showsWeek) {
+            .task(id: picked) {
+                try? await Task.sleep(for: .seconds(1))    // longer than turning to its week takes
+                if !Task.isCancelled { picked = nil }
+            }
+            .task(id: [showsWeek, search == nil]) {
                 try? await Task.sleep(for: .seconds(0.2))
                 guard !Task.isCancelled else { return }
-                weekIsInSight = showsWeek
+                weekIsInSight = showsWeek && search == nil
                 if !showsWeek { homing += 1 }    // out of sight, ready for next time
             }
             .onChange(of: scenePhase) { old, _ in if old == .background { homing += 1 } }
@@ -78,7 +96,7 @@ struct AgendaView: View {
                 if !Task.isCancelled { restingWeek = topWeek }
             }
         }
-        .overlay(alignment: .bottomTrailing) { addBar.frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard) }
+        .overlay { addBar.frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard) }    // fills it, or the keyboard still lifts it
         .overlay { knob }    // enlarged, it lies over the keys
         .overlay(alignment: .bottom) {
             if let draft {
@@ -91,6 +109,8 @@ struct AgendaView: View {
         .animation(.snappy(duration: 0.25), value: draft == nil)
         .overlay { flying }
         .overlay { if let draft { ListeningGlow(voice: draft.voice) } }
+        .accessibilityElement(children: .contain)    // or not hiding it would show what is hidden in it
+        .accessibilityAction(.escape) { if search != nil { closeSearch() } }
         .accessibilityHidden(showsSettings)
         // The page stays bright beside its settings, but only to look at. A tap on it closes them.
         .overlay {
@@ -133,7 +153,8 @@ struct AgendaView: View {
                 }
             }
             // It stays in place under the panel, because a finger may still be on the key.
-            .accessibilityHidden(draft != nil)
+            .accessibilityHidden(draft != nil || search != nil)
+            .opacity(search == nil ? 1 : 0).allowsHitTesting(search == nil).disabled(search != nil)    // also for a finger already on it
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .ignoresSafeArea()    // its centre is the very corner
     }
@@ -151,7 +172,8 @@ struct AgendaView: View {
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
         }
-        .accessibilityHidden(draft != nil)
+        .accessibilityHidden(draft != nil || search != nil)
+        .opacity(search == nil ? 1 : 0).allowsHitTesting(search == nil)
         .padding(.leading, 10)
         .padding(.trailing, Knob.outer + 4)
         .padding(.bottom, 8)
@@ -165,13 +187,14 @@ struct AgendaView: View {
                 takeOff(added.event.slot.start)
             }
         }
-        .task(id: store.lastAdded) {
-            guard store.lastAdded != nil else { return }
+        // Searching hides it, so its time starts again after that.
+        .task(id: search == nil ? store.lastAdded : nil) {
+            guard search == nil, store.lastAdded != nil else { return }
             try? await Task.sleep(for: undoTime)
             if !Task.isCancelled, undoProblem == nil { store.forgetAdded() }
         }
-        .task(id: undoProblem) {
-            guard undoProblem != nil else { return }
+        .task(id: search == nil ? undoProblem : nil) {
+            guard search == nil, undoProblem != nil else { return }
             try? await Task.sleep(for: undoTime)
             if !Task.isCancelled { store.forgetAdded() }
         }
@@ -215,6 +238,7 @@ struct AgendaView: View {
     private var todayKey: some View {
         Button {
             bringOutWeekend(for: store.today)
+            picked = nil
             show(store.today)
             homing += 1
         } label: {
@@ -255,6 +279,7 @@ struct AgendaView: View {
 
     /// At a time that was pointed at, or else on the day in focus.
     private func compose(speaking: Bool = false, at slot: Slot? = nil) {
+        guard search == nil else { return }
         if draft == nil { open(speaking: speaking) }
         guard let slot, let draft else { return }
         draft.point(at: slot)
@@ -305,6 +330,11 @@ struct AgendaView: View {
 
             viewSwitch.fixedSize()
 
+            // Where the lens lies, over the rest because it grows across it.
+            Color.clear.frame(width: 44, height: 44)
+                .matchedGeometryEffect(id: SearchPlace.lens, in: headerSpace)
+                .padding(.leading, -8)
+
             Button { showsSettings = true } label: {
                 Image(systemName: "gearshape").font(DR.type(.headline)).foregroundStyle(DR.inkSecondary)
                     .frame(minWidth: 44, minHeight: 44)
@@ -313,12 +343,32 @@ struct AgendaView: View {
             .accessibilityLabel("Settings")
             .padding(.leading, -8).padding(.trailing, -12)    // the icon in line with the edge of the page
         }
+        .shown(search == nil)
+        .matchedGeometryEffect(id: SearchPlace.line, in: headerSpace)
+        .overlay {
+            SearchBox(search: search, open: openSearch, close: closeSearch)
+                .matchedGeometryEffect(id: search == nil ? SearchPlace.lens : .line, in: headerSpace, isSource: false)
+                .id(reduceMotion && search != nil)    // another one, which fades in, instead of one that grows
+                .disabled(draft != nil)
+        }
         .buttonStyle(.plain)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .dynamicTypeSize(...DR.largestLabel)
         .padding(.horizontal, DR.horizontalPadding)
     }
+
+    private enum SearchPlace { case lens, line }
+
+    private func openSearch() {
+        reel.finishRun()
+        reel.isZoomed = false
+        withAnimation(searchMotion) { search = EventSearch() }
+    }
+
+    private func closeSearch() { withAnimation(searchMotion) { search = nil } }
+
+    private var searchMotion: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3) }
 
     /// The month or, on a week across two, both. Its dates are printed right below.
     private func title(short: Bool, withYear: Bool = true) -> String {

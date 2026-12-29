@@ -50,6 +50,9 @@ final class CalendarStore: ObservableObject {
     let calendar: Calendar
     let now: () -> Date
 
+    /// Goes up whenever what was read may be out of date.
+    private(set) var revision = 0
+
     private let source: CalendarSource
     private let settings: UserDefaults
     /// Year, month and day, so that week 0 stays the same week in another time zone.
@@ -116,6 +119,7 @@ final class CalendarStore: ObservableObject {
 
     private func invalidate() {
         known = nil
+        revision += 1
         blocks.removeAll()
         weeks.removeAll()
         objectWillChange.send()
@@ -222,6 +226,26 @@ final class CalendarStore: ObservableObject {
     var report: String? {
         let now = now(), index = dayIndex(for: now)
         return day(at: index).map { DayReport(today: $0, tomorrow: day(at: index + 1), now: now, knowledge: knowledge).text }
+    }
+
+    // MARK: - Search
+
+    /// All there is to search, from a year back to two years ahead. Nil when called off.
+    func readIndex() async -> EventIndex? {
+        await Self.readIndex(of: source, from: today, calendar: calendar, without: hiddenCalendars)
+    }
+
+    /// Off the main thread, and a few weeks at a time, so that a day that has to be read
+    /// meanwhile doesn't wait for all of it.
+    nonisolated private static func readIndex(of source: CalendarSource, from today: Date, calendar: Calendar,
+                                              without hidden: Set<String>) async -> EventIndex? {
+        var events: [SourceEvent] = []
+        for month in stride(from: -12, to: 24, by: 2) {
+            guard !Task.isCancelled, let start = calendar.date(byAdding: .month, value: month, to: today),
+                  let end = calendar.date(byAdding: .month, value: month + 2, to: today) else { return nil }
+            events += source.events(from: start - 1, to: end)    // a second early, as for the days
+        }
+        return EventIndex(events.withoutMirrored.filter { !hidden.contains($0.calendarID ?? "") })
     }
 
     // MARK: - Weeks

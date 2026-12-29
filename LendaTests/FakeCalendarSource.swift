@@ -17,6 +17,9 @@ final class FakeCalendarSource: CalendarSource {
     private(set) var refreshCount = 0
     /// How often events were asked for.
     var queryCount = 0
+    private(set) var lastQueryWasOnMain = false
+    /// Called in the middle of a query.
+    var onQuery: (() -> Void)?
 
     func requestAccess() async throws -> Bool {
         switch accessOutcome {
@@ -54,6 +57,8 @@ final class FakeCalendarSource: CalendarSource {
 
     func events(from start: Date, to end: Date) -> [SourceEvent] {
         queryCount += 1
+        lastQueryWasOnMain = Thread.isMainThread
+        onQuery?()
         return events.filter { $0.start < end && $0.end > start }
     }
 }

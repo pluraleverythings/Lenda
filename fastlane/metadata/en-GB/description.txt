@@ -13,6 +13,7 @@ JUST WRITE IT DOWN
 Type "Lunch with Ana tomorrow at 1" and Lancetta works out the day and time. On iOS 26 you can say it instead. Adding by writing or voice is in English for now.
 
 YOURS
+- Search by title or place, with results as you type
 - Show or hide each calendar with a tap
 - Five colour schemes, each in light and dark
 - Works with iCloud, Google, Exchange and any other calendar on your iPhone

@@ -84,7 +84,7 @@ final class SampleCalendarSource: CalendarSource {
     }
 
     private func standups(_ week: Date) -> [SourceEvent] {
-        (0..<5).map { timed(week, $0, "09:00", "09:15", "Standup", Self.work) }
+        (0..<5).map { timed(week, $0, "09:00", "09:15", "Standup", Self.work, id: "standup") }    // one that repeats
     }
 
     private func typical(_ week: Date) -> [SourceEvent] {
@@ -119,7 +119,7 @@ final class SampleCalendarSource: CalendarSource {
                    "Kai OOTO | 12/21 - 12/31", "Lea - OOO", "Max OOTO (cal safe)", "Noor OOO [Dec 14 - Jan 3]"]
             .map { allDay(week, 1, days: 3, $0, Self.work) }
         for day in 0..<5 {
-            result += slots.map { timed(week, day, $0.0, $0.1, $0.2, Self.work) }
+            result += slots.map { timed(week, day, $0.0, $0.1, $0.2, Self.work, id: $0.2 == "Standup" ? "standup" : nil) }
         }
         result += [timed(week, 2, "19:00", "20:00",
                          "Quarterly planning follow-up with the platform, design and research teams (rescheduled from Monday)", Self.home,
@@ -149,9 +149,9 @@ final class SampleCalendarSource: CalendarSource {
     }
 
     private func timed(_ week: Date, _ day: Int, _ start: String, _ end: String,
-                       _ title: String, _ color: CGColor, at location: String? = nil) -> SourceEvent {
+                       _ title: String, _ color: CGColor, at location: String? = nil, id: String? = nil) -> SourceEvent {
         let from = date(week, day, start)
-        return SourceEvent(id: "\(title)-\(from.timeIntervalSince1970)", title: title,
+        return SourceEvent(id: id ?? "\(title)-\(from.timeIntervalSince1970)", title: title,
                            start: from, end: date(week, day, end),
                            isAllDay: false, location: location, calendarID: Self.name(of: color), calendarName: Self.name(of: color), cgColor: color,
                            isReadOnly: false)

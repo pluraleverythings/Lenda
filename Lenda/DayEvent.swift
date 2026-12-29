@@ -43,12 +43,17 @@ struct DayEvent: Identifiable, Equatable {
             day: day,
             color: source.cgColor.map(Color.init(cgColor:)) ?? .gray,
             isAllDay: source.isAllDay,
-            location: source.location.flatMap { $0.isEmpty ? nil : $0 }?.replacing(linkPattern) { match in
-                URL(string: String(match.output)).flatMap(site) ?? String(match.output)
-            },
+            location: shortened(source.location),
             link: link,
             calendarName: source.calendarName
         )
+    }
+
+    /// A location with any link in it cut down to its site.
+    static func shortened(_ location: String?) -> String? {
+        location.flatMap { $0.isEmpty ? nil : $0 }?.replacing(linkPattern) { match in
+            URL(string: String(match.output)).flatMap(site) ?? String(match.output)
+        }
     }
 
     /// Punctuation after a link isn't part of it.

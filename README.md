@@ -68,6 +68,8 @@ beside them, with the year in the corner.
 - **Ask Siri.** "Tell me about my day in Lancetta" says what is left of today, when you're free and
   how tomorrow starts. A locked phone asks to be unlocked first. The same words are there for a
   shortcut of your own.
+- **Search**, behind the lens, lists events with every letter you type, by title or place:
+  what is coming first, then the past, a repeating event once. It goes from a year back to two years ahead. Tap one to go to its day.
 - **Settings**, behind the gear, has five colour schemes: Paper, Rose, Sky, Sage and Mono. Each is
   light or dark, like the phone unless you choose one.
 
@@ -102,6 +104,8 @@ Lenda/
   DayTrack.swift               The arithmetic of that: distances, resting places, steps
   DayReel.swift                Lays out the days from that position, plain or large
   WeekReel.swift               The weeks as pages: dials above, text below
+  SearchView.swift             The lens that grows into a line to write on, and what it finds
+  EventIndex.swift             What search looks through: matching, order, repeats once
   Week.swift                   What a week's page shows: days, scale, spans, each event once
   EventScreen.swift            The system's screen for one event, in a sheet
   EventComposer.swift          The panel for a new event
