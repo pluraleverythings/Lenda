@@ -147,6 +147,13 @@ enum Appearance: String, CaseIterable, Identifiable {
 }
 
 extension UIApplication {
+    /// The icon on the Home Screen in these colours. The phone tells of each change in an alert,
+    /// so this is for once the choice is made. If it fails, the next time tries again.
+    func wearIcon(_ palette: Palette) {
+        let name = palette == .paper ? nil : "AppIcon-\(palette.rawValue)"
+        if alternateIconName != name { setAlternateIconName(name) }
+    }
+
     /// Puts the whole app in these colours.
     func wear(_ palette: Palette, _ appearance: Appearance) {
         for case let scene as UIWindowScene in connectedScenes {

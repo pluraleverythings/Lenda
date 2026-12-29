@@ -39,6 +39,13 @@ final class PaletteTests: XCTestCase {
         }
     }
 
+    /// The app asks for them by these names.
+    func test_everyChoiceHasItsIcon() throws {
+        let icons = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any])
+        let others = try XCTUnwrap(icons["CFBundleAlternateIcons"] as? [String: Any])
+        XCTAssertEqual(Set(others.keys), Set(Palette.allCases.filter { $0 != .paper }.map { "AppIcon-\($0.rawValue)" }))
+    }
+
     private func contrast(_ a: UInt32, _ b: UInt32) -> Double {
         func luminance(_ hex: UInt32) -> Double {
             func part(_ shift: UInt32) -> Double {

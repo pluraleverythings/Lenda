@@ -23,6 +23,7 @@ struct SettingsSheet: View {
                     // All in one row, until the lettering needs more room.
                     let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 5)
                     LazyVGrid(columns: columns, spacing: 16) { ForEach(Palette.allCases) { swatch($0) } }
+                    Text("The icon on your Home Screen follows.").font(DR.type(.caption)).foregroundStyle(DR.inkSecondary)
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Appearance").font(DR.type(.subheadline)).foregroundStyle(DR.inkSecondary)
@@ -42,6 +43,7 @@ struct SettingsSheet: View {
         // Undimmed, so that the page shows the colours as they are picked.
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .sensoryFeedback(.selection, trigger: palette)
+        .onDisappear { UIApplication.shared.wearIcon(palette) }
     }
 
     private func swatch(_ choice: Palette) -> some View {
