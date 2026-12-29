@@ -13,6 +13,7 @@ struct EventComposer: View {
     @State private var isPicking = false
     @State private var problem: String?
     @State private var height: CGFloat = 230
+    @State private var pull = PullDown()
     /// What the line said before speaking added to it.
     @State private var written = ""
     /// The line as speaking left it, to notice when it was changed by hand.
@@ -30,13 +31,13 @@ struct EventComposer: View {
     private var color: Color { draft.calendar?.cgColor.map(Color.init(cgColor:)) ?? .gray }
 
     var body: some View {
-        // Scrolls only when large type leaves too little room above the keyboard.
+        // Longer than its room only when large type leaves too little above the keyboard.
         ScrollView {
             content.background {
                 GeometryReader { proxy in Color.clear.onChange(of: proxy.size.height, initial: true) { height = $1 } }
             }
+            .pulls(pull, close: close)
         }
-        .scrollBounceBehavior(.basedOnSize)
         .frame(maxHeight: height)
         .background {
             UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18)
@@ -44,6 +45,7 @@ struct EventComposer: View {
                 .shadow(color: .black.opacity(0.22), radius: 10, y: -2)
                 .ignoresSafeArea()
         }
+        .pulled(by: pull)
         .onAppear { if !voice.isOn { isWriting = true } }
         .onDisappear {
             voice.stop()
