@@ -439,6 +439,6 @@ private extension View {
             .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
             .accessibilityValue([day.date == today ? "Today" : nil, status, day.events.isEmpty ? knowledge.spoken : nil]
                 .compactMap { $0 }.joined(separator: ", "))
-            .accessibilityHint("Opens the day summary")
+            .accessibilityHint("Opens the day's events")
     }
 }

@@ -1,12 +1,10 @@
 import SwiftUI
 
-/// A sheet showing the day's events and an on-demand AI-generated summary.
+/// The day's events, and for today the words Siri says about it.
 struct DaySummarySheet: View {
     let day: DayBucket
 
-    @State private var summary: String?
-    @State private var loading = false
-    @State private var errorMessage: String?
+    @EnvironmentObject private var store: CalendarStore
     @Environment(\.dismiss) private var dismiss
 
     private static let titleFmt: DateFormatter = {
@@ -19,8 +17,14 @@ struct DaySummarySheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    if canSummarise { summarySection }
-                    eventsSection
+                    if day.date == store.today {
+                        // It says how long until the next event.
+                        TimelineView(.everyMinute) { _ in
+                            if let report = store.report { summary(report) }
+                        }
+                    }
+                    // The summary has already said that today is empty.
+                    if day.date != store.today || !day.events.isEmpty { eventsSection }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -41,43 +45,20 @@ struct DaySummarySheet: View {
 
     // MARK: - Summary
 
-    @ViewBuilder
-    private var summarySection: some View {
+    private func summary(_ report: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("summary")
                 .font(DR.type(.caption2, .semibold))
                 .foregroundStyle(DR.inkSecondary)
-
-            if let summary {
-                Text(summary)
-                    .font(DR.type(.subheadline))
-                    .foregroundStyle(DR.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else if let errorMessage {
-                Text(errorMessage)
-                    .font(DR.type(.footnote))
-                    .foregroundStyle(DR.error)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else if loading {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Generating…")
-                        .font(DR.type(.footnote))
-                        .foregroundStyle(DR.inkSecondary)
-                }
-            } else {
-                Button {
-                    Task { await generate() }
-                } label: {
-                    Text("Generate summary")
-                        .font(DR.type(.subheadline, .semibold))
-                        .foregroundStyle(DR.onAccentKey)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(Capsule().fill(DR.accentKey))
-                }
-                .buttonStyle(.plain)
-            }
+            Text(report)
+                .font(DR.type(.subheadline))
+                .foregroundStyle(DR.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            // An app can't start Siri. It can only show what to say.
+            Label("Hear it from Siri: “Tell me about my day in Lancetta.”", systemImage: "waveform")
+                .font(DR.type(.footnote))
+                .foregroundStyle(DR.inkSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -113,31 +94,5 @@ struct DaySummarySheet: View {
             Spacer(minLength: 0)
         }
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    // MARK: - Generation
-
-    private func generate() async {
-        loading = true
-        errorMessage = nil
-        defer { loading = false }
-        #if canImport(FoundationModels)
-        if #available(iOS 26.0, *) {
-            do {
-                let service = AppleFoundationSummaryService()
-                summary = try await service.summarize(day: day)
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        }
-        #endif
-    }
-
-    /// Only with a model on the phone, or the key could do nothing but fail.
-    private var canSummarise: Bool {
-        #if canImport(FoundationModels)
-        if #available(iOS 26.0, *) { return AppleFoundationSummaryService.isAvailable && !day.events.isEmpty }
-        #endif
-        return false
     }
 }

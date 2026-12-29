@@ -64,7 +64,7 @@ beside them, with the year in the corner.
   "Busy" stays if it is the only sign that you're taken.
 - **Tap an event** for its details, and tap those for all of it: notes, people, editing,
   deleting, and answering an invitation, on the system's own screen. Tap **a day number** for
-  the day's events and an on-device summary (iOS 26 with Apple Intelligence).
+  the day's events and, for today, the words Siri says about it.
 - **Ask Siri.** "Tell me about my day in Lancetta" says what is left of today, when you're free and
   how tomorrow starts. A locked phone asks to be unlocked first. The same words are there for a
   shortcut of your own.
@@ -118,9 +118,7 @@ Lenda/
   EventLine.swift              One event in a large day, and the now line
   YearKnob.swift               The year on a knob, a quarter of it in the corner
   TimeBadge.swift              The time badge and its coloured shape
-  DaySummarySheet.swift        A day's events and its on-device summary
-  SummaryService.swift         Protocol for the summary
-  AppleFoundationSummaryService.swift  On-device implementation
+  DaySummarySheet.swift        A day's events, and today in words
   PermissionView.swift         An empty day and the key that asks for the calendars, or leads to Settings
 
   CalendarSource.swift         Protocol + plain SourceEvent struct (EventKit-free)
