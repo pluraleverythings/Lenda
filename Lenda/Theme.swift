@@ -72,3 +72,17 @@ enum DR {
         Color(UIColor { shade($0[PaletteTrait.self].shades).color(in: $0) })
     }
 }
+
+extension View {
+    /// Figures that roll over to the next like a counter's, up or down as the number goes.
+    func rolls(_ number: Double) -> some View { modifier(Rolling(number: number)) }
+}
+
+private struct Rolling: ViewModifier {
+    let number: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.contentTransition(.numericText(value: number)).animation(reduceMotion ? nil : .snappy(duration: 0.3), value: number)
+    }
+}

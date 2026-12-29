@@ -23,6 +23,9 @@ struct AgendaView: View {
     @State private var undoProblem: String?
     /// The day the draft last turned the page to. Scrolling away from it is fine.
     @State private var turnedTo: Int?
+    /// The event on its way from the panel to its dial.
+    @State private var flight: Flight?
+    @Namespace private var keys
 
     init(store: CalendarStore) {
         self.store = store
@@ -75,17 +78,19 @@ struct AgendaView: View {
                 if !Task.isCancelled { restingWeek = topWeek }
             }
         }
-        .overlay(alignment: .bottomTrailing) { addBar.ignoresSafeArea(.keyboard) }
+        .overlay(alignment: .bottomTrailing) { addBar.frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard) }
         .overlay { knob }    // enlarged, it lies over the keys
         .overlay(alignment: .bottom) {
             if let draft {
                 EventComposer(store: store, draft: draft) { self.draft = nil }
                     .id(ObjectIdentifier(draft))
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+                    .transition(reduceMotion ? .opacity : AnyTransition(OutOfAddKey()))
                     .onReceive(draft.objectWillChange.receive(on: RunLoop.main)) { turn(to: draft) }
             }
         }
         .animation(.snappy(duration: 0.25), value: draft == nil)
+        .overlay { flying }
+        .overlay { if let draft { ListeningGlow(voice: draft.voice) } }
         .accessibilityHidden(showsSettings)
         // The page stays bright beside its settings, but only to look at. A tap on it closes them.
         .overlay {
@@ -155,7 +160,10 @@ struct AgendaView: View {
         }
         .onChange(of: store.lastAdded) { _, added in
             // What was just added has to be in sight.
-            if let added { bringOutWeekend(for: added.event.slot.start) }
+            if let added {
+                bringOutWeekend(for: added.event.slot.start)
+                takeOff(added.event.slot.start)
+            }
         }
         .task(id: store.lastAdded) {
             guard store.lastAdded != nil else { return }
@@ -168,6 +176,36 @@ struct AgendaView: View {
             if !Task.isCancelled { store.forgetAdded() }
         }
         .sensoryFeedback(.success, trigger: store.lastAdded) { $1 != nil }
+    }
+
+    /// Only to a dial that is in sight.
+    private func takeOff(_ date: Date) {
+        let isInSight = showsWeek ? topWeek == store.weekIndex(for: date) : reel.topDay == store.dayIndex(for: date)
+        guard !reduceMotion, isInSight, let start = store.places[.panel], let color = store.outline?.color else { return }
+        flight = Flight(start: start, color: color, place: showsWeek ? .week : .day)
+        Task {
+            try? await Task.sleep(for: .seconds(Flight.duration))
+            if draft == nil { store.outline = nil }    // it has landed on its sketch
+            flight = nil
+        }
+    }
+
+    /// What was added, on a curve from the panel to where it was sketched. The place is looked up
+    /// all the way, because the dial grows with its list.
+    private var flying: some View {
+        KeyframeAnimator(initialValue: 0.0, trigger: flight) { way in
+            if let flight, let end = store.places[flight.place] {
+                let frame = flight.frame(way, to: end)
+                RoundedRectangle(cornerRadius: 3).fill(flight.color)
+                    .frame(width: frame.width, height: frame.height)
+                    .position(x: frame.midX, y: frame.midY)
+            }
+        } keyframes: { _ in
+            MoveKeyframe(0)
+            CubicKeyframe(flight == nil ? 0 : 1, duration: Flight.duration)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 
     /// Finding the key takes longer by ear.
@@ -309,12 +347,13 @@ struct AgendaView: View {
     /// Two keys side by side, the one in use raised. Pressing "week" again shows or hides the
     /// weekend. Large type has no room for the "day" that is on.
     private var viewSwitch: some View {
-        HStack(spacing: 0) {
+        let count = hiddenCount    // takes some working out
+        return HStack(spacing: 0) {
             ForEach(typeSize.isAccessibilitySize && !showsWeek ? [true] : [false, true], id: \.self) { isWeek in
                 let isOn = showsWeek == isWeek
                 Button {
                     if isWeek && showsWeek {
-                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { showsWeekend = !weekendIsOut }
+                        showsWeekend = !weekendIsOut
                     } else {
                         showsWeek = isWeek
                     }
@@ -324,16 +363,14 @@ struct AgendaView: View {
                         if isWeek { Circle().fill(weekendIsOut ? DR.accent : DR.unlit).frame(width: 6, height: 6).opacity(isOn ? 1 : 0) }
                         Text(isWeek ? "week" : "day").fontWeight(.medium).hidden()
                             .overlay { Text(isWeek ? "week" : "day").fixedSize().foregroundStyle(isOn ? DR.ink : DR.inkSecondary) }
-                        if isWeek && hiddenCount > 0 {
-                            Text(hiddenCount, format: .number).fontWeight(.bold).foregroundStyle(DR.accentInk)
+                        if isWeek && count > 0 {
+                            Text(count, format: .number).fontWeight(.bold).foregroundStyle(DR.accentInk).rolls(Double(count))
                         }
                     }
                     .font(DR.type(.footnote, isOn ? .medium : .regular))
                     .padding(.horizontal, 10)
                     .frame(minHeight: 28)
-                    .background {
-                        if isOn { Capsule().fill(DR.key).shadow(color: .black.opacity(0.3), radius: 0.5, y: 0.75) }
-                    }
+                    .matchedGeometryEffect(id: isWeek, in: keys)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
                 }
@@ -345,6 +382,21 @@ struct AgendaView: View {
                 .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
             }
         }
+        .background { if showsWeek || !typeSize.isAccessibilitySize { raisedKey } }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: count)    // makes room for the count
+    }
+
+    /// One for both, that slides under the word in use and gives a little on the way.
+    private var raisedKey: some View {
+        Capsule().fill(DR.key).shadow(color: .black.opacity(0.3), radius: 0.5, y: 0.75)
+            .keyframeAnimator(initialValue: CGSize(width: 1, height: 1), trigger: showsWeek && !reduceMotion) { key, size in
+                key.scaleEffect(size)
+            } keyframes: { _ in
+                KeyframeTrack(\.width) { CubicKeyframe(1.16, duration: 0.1); CubicKeyframe(1, duration: 0.18) }
+                KeyframeTrack(\.height) { CubicKeyframe(0.8, duration: 0.1); CubicKeyframe(1, duration: 0.18) }
+            }
+            .matchedGeometryEffect(id: showsWeek, in: keys, isSource: false)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: showsWeek)
     }
 
     /// How much is on a weekend that is out of sight.
@@ -393,6 +445,25 @@ struct AgendaView: View {
         } else {
             reel.jump(to: Double(target), taking: 0.6)
         }
+    }
+}
+
+/// An event that was added, on its way to its dial.
+private struct Flight: Equatable {
+    static let duration = 0.35
+
+    let id = UUID()    // the same event twice is two flights
+    let start: CGRect
+    let color: Color
+    let place: CalendarStore.Place
+
+    /// Out to the right first, then in to the dial.
+    func frame(_ way: Double, to end: CGRect) -> CGRect {
+        let way = CGFloat(way)
+        func between(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * way }
+        let width = between(start.width, end.width), height = between(start.height, end.height)
+        let x = between(start.midX, end.midX) + 4 * way * (1 - way) * 60, y = between(start.midY, end.midY)
+        return CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height)
     }
 }
 
@@ -479,7 +550,7 @@ private struct BarKey: View {
         HStack(spacing: 6) {
             Circle().fill(lamp ?? DR.unlit).frame(width: 6, height: 6)
             title.foregroundStyle(DR.ink)
-            if count > 0 { Text(count, format: .number).fontWeight(.bold).foregroundStyle(DR.accentInk).fixedSize() }
+            if count > 0 { Text(count, format: .number).fontWeight(.bold).foregroundStyle(DR.accentInk).fixedSize().rolls(Double(count)) }
         }
         .font(DR.type(.footnote))
         .lineLimit(1)

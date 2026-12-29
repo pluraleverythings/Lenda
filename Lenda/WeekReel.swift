@@ -134,7 +134,7 @@ private struct WeekPage: View {
                         let gutter = day.id == week.days.first?.id ? DayDial.lettering : Self.gap
                         DayDial(day: day, strip: week.strip(for: day), calendar: store.calendar, now: now,
                                 outline: store.outline.flatMap { $0.start < day.interval.end && $0.end > day.interval.start ? $0 : nil },
-                                width: gutter + track, gutter: gutter)
+                                width: gutter + track, gutter: gutter, place: .week)
                             .overlay {
                                 if day.date == store.today {
                                     NowHand(now: now, place: week.strip(for: day).fraction, track: gutter...gutter + track, width: 4)
@@ -514,6 +514,7 @@ private struct WrittenDay: View {
                 if isNext {
                     Spacer(minLength: 4)
                     Text(event.wait(from: now)).font(DR.type(.footnote, .bold)).foregroundStyle(DR.accentInk).fixedSize()
+                        .rolls(event.start.timeIntervalSince(now))
                 }
             }
             .foregroundStyle(isPast ? DR.inkSecondary : DR.ink)

@@ -15,6 +15,8 @@ struct DayDial: View {
     var width = Self.width
     /// Room left of the track. Without enough for lettering, there is none.
     var gutter = Self.lettering
+    /// What to report the outline's place as.
+    var place = CalendarStore.Place.day
 
     static let width: CGFloat = 56
     static let lettering: CGFloat = 20
@@ -58,8 +60,7 @@ struct DayDial: View {
             guard size > 0 else { return }
             context.opacity = size
             if let outline {
-                let top = min(y(outline.start), canvas.height - 6)
-                let band = CGRect(x: track.minX, y: top, width: trackWidth, height: max(6, y(outline.end) - top))
+                let band = band(of: outline, in: track)
                 let shape = Path(roundedRect: band.insetBy(dx: 1, dy: 1), cornerRadius: 3)
                 context.fill(shape, with: .color(DR.key.opacity(0.85)))
                 context.stroke(shape, with: .color(outline.color), style: StrokeStyle(lineWidth: 2, dash: [4, 2.5]))
@@ -71,8 +72,22 @@ struct DayDial: View {
                              anchor: .trailing)
             }
         }
+        .overlay {
+            if let outline, outline.start >= day.interval.start, outline.start < day.interval.end {
+                GeometryReader { proxy in
+                    let track = CGRect(x: gutter, y: 0, width: proxy.size.width - gutter, height: proxy.size.height)
+                    let band = band(of: outline, in: track)
+                    PlaceMark(place: place).frame(width: band.width, height: band.height).offset(x: band.minX, y: band.minY)
+                }
+            }
+        }
         .frame(width: width)
         .accessibilityHidden(true)
+    }
+
+    private func band(of outline: Outline, in track: CGRect) -> CGRect {
+        let top = min(CGFloat(strip.fraction(outline.start)) * track.height, track.height - 6)
+        return CGRect(x: track.minX, y: top, width: track.width, height: max(6, CGFloat(strip.fraction(outline.end)) * track.height - top))
     }
 
     /// Where the day's events go on a track, the ones on top last.
@@ -85,5 +100,16 @@ struct DayDial: View {
             let length = CGFloat(strip.fraction(row.event.end)) * track.height - top - 1
             return (row.event, CGRect(x: track.minX + step, y: track.minY + top, width: track.width - step, height: max(2.5, length)))
         }
+    }
+}
+
+/// Tells the store where on the screen it is. Shows nothing, and lets touches through.
+struct PlaceMark: View {
+    let place: CalendarStore.Place
+    @EnvironmentObject private var store: CalendarStore
+
+    var body: some View {
+        Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { store.places[place] = $0 }
+            .allowsHitTesting(false)
     }
 }

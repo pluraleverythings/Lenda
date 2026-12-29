@@ -112,7 +112,7 @@ struct EventComposer: View {
                 .accessibilityHint("Say what and when in one line")
             if VoiceInput.isSupported {
                 Button { if voice.isOn { voice.stop() } else { voice.start() } } label: {
-                    Image(systemName: voice.isOn ? "stop.fill" : "mic")
+                    Image(systemName: voice.isOn ? "stop.fill" : "mic").swaps(voice.isOn)
                         .foregroundStyle(voice.isOn ? DR.accentInk : DR.inkSecondary)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -145,7 +145,7 @@ struct EventComposer: View {
                 } label: {
                     HStack(spacing: 5) {
                         Text(dayText(draft.slot)).font(DR.type(.subheadline, .semibold)).foregroundStyle(DR.ink)
-                        Image(systemName: isPicking ? "chevron.up" : "chevron.down").font(DR.type(.caption2, .semibold))
+                        Image(systemName: isPicking ? "chevron.up" : "chevron.down").swaps(isPicking).font(DR.type(.caption2, .semibold))
                             .foregroundStyle(DR.inkSecondary)
                     }
                     .frame(minHeight: 32).contentShape(Rectangle().inset(by: -6))
@@ -158,7 +158,9 @@ struct EventComposer: View {
                 if let event = shown, !event.isAllDay {
                     TimeBadge(event: event, size: .featured)
                         .foregroundStyle(DR.ink)
+                        .rolls(event.start.timeIntervalSinceReferenceDate)
                         .background { BadgeShape(color: color, gap: 0) }
+                        .background { PlaceMark(place: .panel) }
                 } else {
                     Text("all day").font(DR.type(.footnote)).foregroundStyle(DR.ink)
                         .padding(.leading, 9).padding(.trailing, 6).padding(.vertical, 3)
@@ -252,7 +254,8 @@ struct EventComposer: View {
         if draft.slot.end <= store.now() { return String(localized: "This is in the past.") }
         let hours = draft.slot.end.timeIntervalSince(draft.slot.start) / 3600
         if !draft.slot.isAllDay, hours > 12 { return String(localized: "That's \(Int(hours)) hours long.") }
-        guard !draft.slot.isAllDay, let day = store.day(at: store.dayIndex(for: draft.slot.start)) else { return nil }
+        // Not with itself, once it was added and the panel is on its way out.
+        guard !draft.slot.isAllDay, store.lastAdded == nil, let day = store.day(at: store.dayIndex(for: draft.slot.start)) else { return nil }
         let clashes = day.timedEvents.filter { $0.start < draft.slot.end && $0.end > draft.slot.start }.map(\.title)
         return clashes.isEmpty ? nil : String(localized: "Overlaps \(clashes.formatted())")
     }
@@ -354,6 +357,51 @@ struct EventComposer: View {
     }
 }
 
+/// Grows out of the + that opened it, and goes back into it.
+struct OutOfAddKey: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        let isAway = !phase.isIdentity
+        content
+            .visualEffect { panel, proxy in
+                // The screen's corner is where the panel ends, but for the keyboard and the edges of the screen.
+                let inset = proxy.safeAreaInsets, key = CapHalf.top.centre
+                let x = proxy.size.width + inset.trailing - Knob.inner + key.x
+                let y = proxy.size.height + inset.bottom - Knob.inner + key.y
+                return panel
+                    .scaleEffect(isAway ? 0.08 : 1, anchor: UnitPoint(x: x / proxy.size.width, y: y / proxy.size.height))
+            }
+            // Solid for most of the way, or the page would show through the lettering.
+            .animation(isAway ? .easeIn(duration: 0.2) : .easeOut(duration: 0.08)) { $0.opacity(isAway ? 0 : 1) }
+            .allowsHitTesting(!isAway)
+    }
+}
+
+/// The rim of the screen, lit for as long as the microphone is.
+struct ListeningGlow: View {
+    @ObservedObject var voice: VoiceInput
+
+    var body: some View {
+        ZStack {
+            if voice.state == .listening {
+                Canvas { context, size in
+                    let screen = CGRect(origin: .zero, size: size)
+                    // Drawn once, in steps, because a blur this size would cost the phone all the while.
+                    for depth in stride(from: 1.0, through: 14, by: 1) {
+                        var rim = Path(screen)
+                        // About as round as a screen. Square ones just have more light in the corners.
+                        rim.addPath(Path(roundedRect: screen.insetBy(dx: depth, dy: depth), cornerRadius: 55 - depth))
+                        context.fill(rim, with: .color(DR.accent.opacity(0.08 * (1 - depth / 15))), style: FillStyle(eoFill: true))
+                    }
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.35), value: voice.state)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)    // not hidden from VoiceOver as well: that would cover the page for it
+    }
+}
+
 /// The one key to press.
 private struct AddKeyStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
@@ -392,5 +440,19 @@ private struct Grille: View {
         }
         .frame(height: 44)
         .accessibilityHidden(true)
+    }
+}
+
+private extension Image {
+    /// One symbol gives way to the next.
+    func swaps(_ isOn: Bool) -> some View { modifier(Swapping(isOn: isOn)) }
+}
+
+private struct Swapping: ViewModifier {
+    let isOn: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace)).animation(.snappy(duration: 0.25), value: isOn)
     }
 }

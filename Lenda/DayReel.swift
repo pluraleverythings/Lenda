@@ -345,6 +345,7 @@ struct FeaturedDay: View {
             if isToday, let next = upNext(now) {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(next.when).font(DR.type(.headline, .medium)).foregroundStyle(DR.ink)
+                        .rolls(next.event.start.timeIntervalSince(now))
                     Text(next.event.title).font(DR.type(.caption)).foregroundStyle(DR.inkSecondary).lineLimit(1)
                 }
             } else if let freeUntil {

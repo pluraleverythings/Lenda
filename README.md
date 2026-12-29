@@ -78,6 +78,12 @@ Events and titles follow the system text size all the way up. The header, large 
 times stop growing earlier so the titles keep their room, and lettering on the dials is
 fixed; VoiceOver reads the full date and every event instead.
 
+Things move to say where they went. The panel for a new event grows out of the + and goes back
+into it, and what was added flies on a curve to its place on the dial. The raised key slides
+between day and week, figures roll like a counter's, and the rim of the screen glows while the
+microphone is on. All of it is over in about a third of a second, and with Reduce Motion it
+fades or just changes.
+
 ## Architecture
 
 ```

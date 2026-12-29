@@ -19,6 +19,10 @@ final class CalendarStore: ObservableObject {
     @Published private(set) var lastAdded: SavedEvent?
     /// The event being written, to be sketched on its day.
     @Published var outline: Outline?
+    /// Where on the screen that event is: in its panel, and sketched on the dials. Not published,
+    /// because nothing is drawn from it until it is added.
+    var places: [Place: CGRect] = [:]
+    enum Place { case panel, day, week }
     /// Where a finger on a dial asked for a new event.
     @Published var wanted: Slot?
     /// The event whose own screen is open.

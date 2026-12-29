@@ -231,7 +231,7 @@ enum CapHalf: Shape {
     }
 
     /// In the middle of it, clear of the screen's round corner.
-    fileprivate var centre: CGPoint {
+    var centre: CGPoint {
         let angle = (self == .left ? 21.0 : 66.0) * .pi / 180
         return CGPoint(x: Knob.inner - 82 * cos(angle), y: Knob.inner - 82 * sin(angle))
     }
