@@ -30,6 +30,15 @@ final class PaletteTests: XCTestCase {
         }
     }
 
+    /// Or SwiftUI would leave what it has drawn as it is.
+    func test_coloursFollowTheEnvironment() {
+        var environment = EnvironmentValues()
+        for palette in Palette.allCases {
+            environment.palette = palette
+            XCTAssertEqual(DR.surface.resolve(in: environment), palette.shades.surface.color.resolve(in: environment), "\(palette)")
+        }
+    }
+
     private func contrast(_ a: UInt32, _ b: UInt32) -> Double {
         func luminance(_ hex: UInt32) -> Double {
             func part(_ shift: UInt32) -> Double {

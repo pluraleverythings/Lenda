@@ -111,11 +111,21 @@ struct Shade {
     }
 }
 
-/// Goes down from the scene like dark mode does, so colours follow it without being told, also
-/// in a sheet that is open. SwiftUI's environment doesn't reach that one.
-struct PaletteTrait: UITraitDefinition {
+/// Goes down from the scene like dark mode does, also into a sheet that is open. SwiftUI has it
+/// in its environment too, or it wouldn't know that what it drew in another scheme is out of date.
+struct PaletteTrait: UITraitDefinition, UITraitBridgedEnvironmentKey {
     static let defaultValue = Palette.paper
     static let affectsColorAppearance = true
+
+    static func read(from traits: UITraitCollection) -> Palette { traits[PaletteTrait.self] }
+    static func write(to traits: inout UIMutableTraits, value: Palette) { traits[PaletteTrait.self] = value }
+}
+
+extension EnvironmentValues {
+    var palette: Palette {
+        get { self[PaletteTrait.self] }
+        set { self[PaletteTrait.self] = newValue }
+    }
 }
 
 /// Light or dark, or whichever the phone is in.

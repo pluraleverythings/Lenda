@@ -25,6 +25,7 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DR.surface.ignoresSafeArea())
         .tint(DR.accentInk)
+        .environment(\.palette, palette)
         .onChange(of: palette, initial: true) { UIApplication.shared.wear(palette, appearance) }
         .onChange(of: appearance) { UIApplication.shared.wear(palette, appearance) }
         .onChange(of: scenePhase, initial: true) { old, phase in
