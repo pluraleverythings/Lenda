@@ -32,21 +32,23 @@ struct NowMarker: View {
     }
 }
 
-/// The whole-day events, side by side over as few lines as they need.
+/// The whole-day events, side by side over as few lines as they need. Printed small and grey with
+/// no key under them, because what has an hour comes first.
 struct WholeDayBadges: View {
     let events: [DayEvent]
     let size: BadgeSize
     let isPast: (DayEvent) -> Bool
 
     var body: some View {
-        Wrap(spacing: 5, lineSpacing: size == .featured ? 5 : 3) {
+        Wrap(spacing: 10, lineSpacing: size == .featured ? 4 : 2) {
             ForEach(events) { event in
-                let isPast = isPast(event)
                 EventButton(event: event, gap: 5) {
                     Text(event.title).font(DR.type(.footnote)).lineLimit(1)
-                        .foregroundStyle(isPast ? DR.inkSecondary : DR.ink)
-                        .padding(.leading, 9).padding(.trailing, 6).padding(.vertical, size == .featured ? 4 : 1.5)
-                        .background { BadgeShape(color: event.color, isPast: isPast, gap: 0) }
+                        .foregroundStyle(DR.inkSecondary)
+                        .padding(.leading, 7).padding(.vertical, 1.5)
+                        .background(alignment: .leading) {
+                            Capsule().fill(event.color.opacity(isPast(event) ? 0.5 : 1)).frame(width: 2.5).padding(.vertical, 2)
+                        }
                 }
             }
         }

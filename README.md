@@ -30,7 +30,8 @@ beside them, with the year in the corner.
 - **The hand shows what has gone by.** Open the app again later and it travels to now from where
   you last saw it.
 - **The other days are plain text:** date, hours and titles, beside a thin line of when.
-  Whole-day events are keys, as in a large day. An empty day is one line.
+  Whole-day events are small and grey with no key under them, as in a large day. An empty day is
+  one line.
 - **Add an event by writing one line.** Tap + and write "Lunch with Ana tomorrow at 1", or
   hold + and say it. The page turns to that day and the event is sketched on its dial. If a
   line can be read two ways, the other one is a tap away. Nothing is saved until you press
