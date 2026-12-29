@@ -6,6 +6,9 @@ struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// The same pages as the App Store's, in fastlane/metadata.
+    private static let pages = URL(string: "https://github.com/pluraleverythings/Lenda/blob/claude/mcp-list-uWEUp/docs")!
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -38,6 +41,14 @@ struct SettingsSheet: View {
                         .accessibilityAddTraits(.isHeader)
                     Text("“Tell me about my day in Lancetta.”").font(DR.type(.body)).foregroundStyle(DR.ink)
                 }
+                HStack(spacing: 24) {
+                    ForEach([("Privacy policy", "privacy.md"), ("Support", "support.md")], id: \.1) { name, page in
+                        Link(destination: Self.pages.appending(path: page)) {
+                            Text(name).frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                    }
+                }
+                .font(DR.type(.body, .medium)).foregroundStyle(DR.accentInk)
             }
             .padding(.horizontal, DR.horizontalPadding)
             .padding(.vertical, 12)

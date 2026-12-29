@@ -1,5 +1,7 @@
 # Lancetta support
 
+On iOS 17, Settings has no Apps list: look for Lancetta and Calendar in Settings itself.
+
 **I see no events.** Open Settings > Apps > Lancetta > Calendars and choose Full Access. Then hold the
 calendar key beside the knob and check that your calendars are switched on.
 
@@ -9,6 +11,10 @@ Settings > Apps > Calendar > Calendar Accounts.
 **Speaking an event doesn't work.** It needs iOS 26 or later, access to the microphone, and works in
 English for now. The first time, your iPhone may have to download the language.
 
+**Siri doesn't answer.** Say "Tell me about my day in Lancetta", with the app's name in it. The first time,
+Siri asks to turn on Lancetta's shortcuts. Your iPhone has to be
+unlocked, and Siri set to English.
+
 **An event went to the wrong calendar.** Tap the event, open it, choose Edit and change its calendar.
 
-Contact: CONTACT ADDRESS TO ADD BEFORE PUBLISHING
+Contact: d.corapi@me.com

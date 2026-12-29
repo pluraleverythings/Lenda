@@ -12,12 +12,16 @@ Turn the knob in the corner to move through the year, or throw it and let it run
 JUST WRITE IT DOWN
 Type "Lunch with Ana tomorrow at 1" and Lancetta works out the day and time. On iOS 26 you can say it instead. Adding by writing or voice is in English for now.
 
+ASK SIRI
+Say "Tell me about my day in Lancetta" and hear what is next, when you are free and what comes first tomorrow. In English for now.
+
 YOURS
 - Search by title or place, with results as you type
+- Rest a finger on the day to add an event at that hour
 - Show or hide each calendar with a tap
-- Five colour schemes, each in light and dark
+- Five colour schemes, each in light and dark, with an app icon to match
 - Works with iCloud, Google, Exchange and any other calendar on your iPhone
 - Larger text and VoiceOver
 
 PRIVATE
-No account, no ads, no tracking. Lancetta sends nothing to us or to anyone else.
+No account, no ads, no tracking. Lancetta has no server and sends nothing to us.
