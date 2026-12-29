@@ -43,7 +43,7 @@ final class EventKitCalendarSource: CalendarSource {
         return store.events(matching: predicate).map { ek in
             SourceEvent(
                 id: Self.id(of: ek),
-                title: ek.title ?? "(No title)",
+                title: ek.title.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 } ?? "(No title)",
                 start: ek.startDate,
                 end: ek.endDate,
                 isAllDay: ek.isAllDay,

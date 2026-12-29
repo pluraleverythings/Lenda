@@ -65,6 +65,9 @@ beside them, with the year in the corner.
 - **Tap an event** for its details, and tap those for all of it: notes, people, editing,
   deleting, and answering an invitation, on the system's own screen. Tap **a day number** for
   the day's events and an on-device summary (iOS 26 with Apple Intelligence).
+- **Ask Siri.** "Tell me about my day in Lancetta" says what is left of today, when you're free and
+  how tomorrow starts. A locked phone asks to be unlocked first. The same words are there for a
+  shortcut of your own.
 - **Settings**, behind the gear, has five colour schemes: Paper, Rose, Sky, Sage and Mono. Each is
   light or dark, like the phone unless you choose one.
 

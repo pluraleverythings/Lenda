@@ -33,6 +33,11 @@ struct SettingsSheet: View {
                     }
                     .pickerStyle(.segmented)
                 }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Siri").font(DR.type(.subheadline)).foregroundStyle(DR.inkSecondary)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("“Tell me about my day in Lancetta.”").font(DR.type(.body)).foregroundStyle(DR.ink)
+                }
             }
             .padding(.horizontal, DR.horizontalPadding)
             .padding(.vertical, 12)

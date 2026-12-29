@@ -218,6 +218,12 @@ final class CalendarStore: ObservableObject {
         return FreeTime.until(today: today, later: later, calendar: calendar)
     }
 
+    /// Today in words. Nil without access to the calendar.
+    var report: String? {
+        let now = now(), index = dayIndex(for: now)
+        return day(at: index).map { DayReport(today: $0, tomorrow: day(at: index + 1), now: now, knowledge: knowledge).text }
+    }
+
     // MARK: - Weeks
 
     /// The page holding `date`, limited to the pages that exist.

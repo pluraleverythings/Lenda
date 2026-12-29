@@ -10,7 +10,7 @@ struct LendaApp: App {
         }
     }
 
-    private static func makeStore() -> CalendarStore {
+    @MainActor static func makeStore() -> CalendarStore {
         #if DEBUG
         if SampleCalendarSource.isRequested {
             let now = SampleCalendarSource.requestedNow
