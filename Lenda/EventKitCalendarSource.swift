@@ -71,6 +71,17 @@ final class EventKitCalendarSource: CalendarSource {
             .map(EventCalendar.init)
     }
 
+    /// An event that is never saved has those the user chose in Settings, for its account.
+    func usualAlerts(in calendarID: String, isAllDay: Bool) -> [Int] {
+        guard let calendar = store.calendar(withIdentifier: calendarID) else { return [] }
+        let event = EKEvent(eventStore: store)
+        event.calendar = calendar
+        event.isAllDay = isAllDay
+        event.startDate = .now
+        event.endDate = .now
+        return event.alarms?.filter { $0.absoluteDate == nil }.map { Int(-$0.relativeOffset / 60) } ?? []
+    }
+
     func add(_ new: NewEvent) throws -> SavedEvent {
         guard let calendar = store.calendar(withIdentifier: new.calendarID), calendar.allowsContentModifications else {
             throw CalendarWriteError.noCalendar
@@ -85,6 +96,9 @@ final class EventKitCalendarSource: CalendarSource {
         // EventKit's whole days end within the last one, not at the midnight after it.
         event.endDate = new.slot.isAllDay ? new.slot.end - 1 : new.slot.end
         if let repeats = new.repeats { event.recurrenceRules = [EKRecurrenceRule(repeats)] }
+        // Left alone, it keeps the usual ones.
+        // ponytail: an account that takes only one (Exchange) drops the second without a word; compare after saving if that is missed.
+        if let alerts = new.alerts { event.alarms = alerts.map { EKAlarm(relativeOffset: Double($0) * -60) } }
         try store.save(event, span: .thisEvent, commit: true)
         return SavedEvent(id: event.eventIdentifier, event: new)
     }

@@ -40,6 +40,8 @@ beside them, with the year in the corner.
   Add, and for a few seconds after that Undo takes it back.
 - **Events that repeat.** "Yoga every Tuesday at 6pm until 9 March", "standup every weekday at 9:30", or pick
   it from the repeat key. Undo takes back all of them.
+- **Alerts.** Write "remind me 1 hour before", or pick one or two from the bell key. Until then it shows the
+  usual alert for that calendar, the one set for the phone in Settings, and leaves it as it is.
 - **Or point at a time.** Rest a finger on an empty part of a dial, on a day or in the week, slide
   to the right quarter of an hour and let go. Then all that is left to write is what it is.
 - **A week on one page.** The **week** key, or a swipe to the left, puts a dial per day side by
@@ -116,6 +118,7 @@ Lenda/
   Week.swift                   What a week's page shows: days, scale, spans, each event once
   EventScreen.swift            The system's screen for one event, in a sheet
   EventComposer.swift          The panel for a new event
+  Alert.swift                  Alerts in words, and the key to choose one or two
   Panel.swift                  What that is made of: the panel, its pickers and calendars
   PullDown.swift               Pulling a panel down and away from anywhere on it
   EventDraft.swift             The event being written, from the line, the pickers and the model

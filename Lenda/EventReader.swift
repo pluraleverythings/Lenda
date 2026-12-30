@@ -13,6 +13,8 @@ struct Reading: Equatable {
     var repeats: Repeats?
     /// Has a word for repeating in it that wasn't understood.
     var mentionsRepeat = false
+    /// Minutes before it to be told. Nil if it says nothing about that.
+    var alerts: [Int]?
 }
 
 /// Reads dates and times out of a line with fixed rules, so that the same words always
@@ -31,6 +33,26 @@ struct EventReader {
         var reading = Reading(title: "", slot: Slot(start: day, end: day))
         let evening = line.has("dinner|supper|drinks|party|cinema|concert|theatre|theater|evening|tonight|night")
         let morning = line.has("breakfast|morning|standup|stand-up|school")
+
+        // MARK: Alert
+        // First, or its length would be taken for the event's.
+        let howLong = #"(half\s+an|an?|the|\d{1,3}(?:\.\d)?|one|two|three|five|ten|fifteen|twenty(?:[\s-]five)?|thirty|forty[\s-]five)[\s-]*(min(?:ute)?s?|m|hours?|hrs?|h|days?|weeks?)(\s+and\s+a\s+half)?"#
+        let tell = #"(?:and\s+)?(?:(?:remind|alert|notify)\s+me|(?:with\s+)?(?:an?\s+)?(?:alert|reminder))\s+"#
+        let early = #"(?:before(?:hand)?|earlier|ahead|in\s+advance)"#
+        // Days before "at 6" is when to be told: more than can be said here.
+        let before = #"(?:(?<=day|days|week|weeks)\s+\#(early)(?!\s+at\s+(?:\d|noon|midday|midnight))|(?<!day|days|week|weeks)\s+\#(early))"#
+        if let m = line.take(#"\#(tell)\#(howLong)(?:\s+before)?(?:\s+and|,)\s+\#(howLong)\#(before)"#)
+            ?? line.take(#"\#(tell)\#(howLong)\#(before)"#)
+            // "Every two weeks reminder" is about something else.
+            ?? line.take(#"with\s+an?\s+\#(howLong)[\s-]+(?:alert|reminder)"#) {
+            let words = ["one": 1, "two": 2, "three": 3, "five": 5, "ten": 10, "fifteen": 15, "twenty": 20, "twenty five": 25, "thirty": 30, "forty five": 45]
+            reading.alerts = stride(from: 1, to: m.count, by: 3).map { index in
+                let word = m[index]?.lowercased().replacingOccurrences(of: "-", with: " ") ?? ""
+                let amount = (words[word].map(Double.init) ?? Self.amount(word)) + (m[index + 2] == nil ? 0 : 0.5)
+                return Int(amount * (["h": 60, "d": 1440, "w": 10_080][m[index + 1]?.lowercased().first ?? "m"] ?? 1))
+            }
+            if let alerts = reading.alerts, alerts.count == 2, alerts[0] == alerts[1] { reading.alerts = [alerts[0]] }
+        }
 
         // MARK: Repeats
         var part: String?
@@ -518,8 +540,10 @@ private struct Line {
     /// What's left, tidied up.
     var title: String {
         var rest = self
+        rest.replace(#"\(\s+\)"#, "")    // what was in them was taken out
         rest.replace(#"\s+"#, " ")
         rest.replace(#"\s+([,.;:?!])"#, "$1")
+        rest.replace(",+", ",")
         rest.replace(#"^[\s,.;:\-–]+|[\s,;:.\-–]+$"#, "")
         // Words that led up to a time.
         rest.replace(#"(?:\s+(?:at|from|@|every|each|starting|and))+$"#, "")

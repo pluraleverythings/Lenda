@@ -153,6 +153,9 @@ final class CalendarStore: ObservableObject {
     // MARK: - Adding
 
     var writableCalendars: [EventCalendar] { source.writableCalendars }
+    func usualAlerts(in calendar: EventCalendar?, isAllDay: Bool) -> [Int] {
+        calendar.map { source.usualAlerts(in: $0.id, isAllDay: isAllDay) } ?? []
+    }
 
     /// The hidden calendar that the last event added made visible.
     private var broughtOut: String?

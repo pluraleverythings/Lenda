@@ -200,6 +200,41 @@ final class EventReaderTests: XCTestCase {
     }
 
     /// Said, but not in a way that can be read, or maybe only part of a name.
+    func test_alerts() {
+        let expected: [(String, String, [Int]?)] = [
+            ("Dentist tomorrow at 3pm remind me 1 hour before", "29/12 15:00-16:00 Dentist", [60]),
+            ("Dentist tomorrow at 3pm, alert me 30 min before", "29/12 15:00-16:00 Dentist", [30]),
+            ("Dentist tomorrow at 3pm for 2 hours and remind me two days before", "29/12 15:00-17:00 Dentist", [2880]),
+            ("Dentist tomorrow at 3pm with a 10 minute reminder", "29/12 15:00-16:00 Dentist", [10]),
+            ("Remind me half an hour before dentist tomorrow at 3pm", "29/12 15:00-16:00 Dentist", [30]),
+            ("Yoga every Tuesday at 6pm alert 15 minutes before", "29/12 18:00-19:00 Yoga", [15]),
+            ("Dentist tomorrow at 3pm, remind me one hour before, with Ana", "29/12 15:00-16:00 Dentist, with Ana", [60]),
+            ("Dentist tomorrow at 3pm (remind me 1h before)", "29/12 15:00-16:00 Dentist", [60]),
+            ("Dentist tomorrow at 3pm remind me an hour and a half before", "29/12 15:00-16:00 Dentist", [90]),
+            ("Dentist tomorrow at 3pm remind me twenty five minutes before", "29/12 15:00-16:00 Dentist", [25]),
+            ("Dentist tomorrow at 3pm remind me 1 day and 1 hour before", "29/12 15:00-16:00 Dentist", [1440, 60]),
+            ("Dentist tomorrow at 3pm remind me 1 hour before and 1 day before", "29/12 15:00-16:00 Dentist", [60, 1440]),
+            ("Dentist remind me 1 hour before at 3pm tomorrow", "29/12 15:00-16:00 Dentist", [60]),
+            ("Dentist tomorrow at 3pm remind me 1 hour before and 60 minutes before", "29/12 15:00-16:00 Dentist", [60]),
+            // Not about an alert.
+            ("Rent tomorrow remind me the day before at noon", "29/12 12:00-13:00 Rent remind me the day before", nil),
+            ("Foo() review tomorrow at 3pm", "29/12 15:00-16:00 Foo() review", nil),
+            ("Meeting in 2 hours alert", "28/12 12:20-13:20 Meeting alert", nil),
+            ("Dentist tomorrow at 3pm without a 10 minute reminder", "29/12 15:00-16:00 Dentist without a 10 minute reminder", nil),
+            ("Send the 2 week reminder email tomorrow", "29/12+1 Send the 2 week reminder email", nil),
+            ("Rent tomorrow remind me the day before at 6pm", "29/12 18:00-19:00 Rent remind me the day before", nil),
+            ("Buy wine 1 day before the party", "30/12+1 Buy wine 1 day before the party", nil),
+            ("Remind me to call mum tomorrow at 3pm", "29/12 15:00-16:00 Remind me to call mum", nil),
+            ("Fire alert test tomorrow at 3pm", "29/12 15:00-16:00 Fire alert test", nil),
+        ]
+        for (line, text, alert) in expected {
+            let reading = read(line)
+            XCTAssertEqual(summary(reading), text, line)
+            XCTAssertEqual(reading.alerts, alert, line)
+        }
+        XCTAssertEqual(read("Water plants every two weeks reminder").repeats, Repeats(.week, every: 2))
+    }
+
     func test_repeatsItCantRead_areMentioned() {
         for line in ["Book club every first Monday of the month", "Lunch first Monday of every month at 1", "Lunch last Friday of each month", "Rent last day of every month", "Report end of every month", "Weekly review tomorrow at 9:00"] {
             XCTAssertNil(read(line).repeats, line)

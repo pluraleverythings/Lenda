@@ -42,6 +42,20 @@ final class EventDraft: ObservableObject {
         set { repeatPick = (newValue, reading.repeats) }
     }
 
+    /// Set by hand, for a time or for whole days, and what the line said then.
+    @Published private var alertPick: (alerts: [Int], isAllDay: Bool, over: [Int]?)?
+
+    /// Set by hand or said in the line. Nil for what is usual.
+    var alerts: [Int]? {
+        get {
+            let isAllDay = slot.isAllDay
+            // None is none for either.
+            if let alertPick, alertPick.over == reading.alerts, alertPick.isAllDay == isAllDay || alertPick.alerts.isEmpty { return alertPick.alerts }
+            return reading.alerts?.map { Alert.said($0, isAllDay: isAllDay) }
+        }
+        set { alertPick = newValue.map { ($0, slot.isAllDay, reading.alerts) } }
+    }
+
     /// The model's idea of when, and the title without the words it came from.
     private var hinted: (slot: Slot, title: String)?
 
@@ -81,7 +95,7 @@ final class EventDraft: ObservableObject {
 
     var event: NewEvent? {
         guard let calendar, !line.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        return NewEvent(title: title, slot: slot, location: place, calendarID: calendar.id, repeats: repeats)
+        return NewEvent(title: title, slot: slot, location: place, calendarID: calendar.id, repeats: repeats, alerts: alerts)
     }
 
     /// Only once it has moved out of the title.

@@ -140,6 +140,46 @@ final class EventDraftTests: XCTestCase {
         XCTAssertEqual(draft.repeats?.until, TestDate.date(year: 2027, month: 1, day: 4))
     }
 
+    func test_alerts_areTheUsualOnes_untilTheLineOrAHandSaysOthers() {
+        let draft = draft("Dentist tomorrow at 3pm")
+        XCTAssertNil(draft.event?.alerts)
+        draft.alerts = []
+        XCTAssertEqual(draft.event?.alerts, [])    // none at all isn't the same as the usual
+        draft.alerts = [10, 1440]
+        draft.line = "Dentist in town tomorrow at 3pm"
+        XCTAssertEqual(draft.event?.alerts, [10, 1440])
+        draft.line = "Dentist in town tomorrow at 3pm, remind me 1 hour before"
+        XCTAssertEqual(draft.event?.alerts, [60])
+        XCTAssertEqual(draft.title, "Dentist in town")
+    }
+
+    func test_noAlert_holdsWhenItGetsATime() {
+        let draft = draft("Dentist tomorrow")
+        draft.alerts = []
+        draft.line = "Dentist tomorrow at 3pm"
+        XCTAssertEqual(draft.event?.alerts, [])
+    }
+
+    func test_alerts_forWholeDays_areInTheMorning() {
+        let draft = draft("Rent tomorrow remind me the day before")
+        XCTAssertEqual(draft.alerts, [900])
+        draft.alerts = [-540]
+        XCTAssertEqual(draft.alerts, [-540])
+        // Nine in the morning says nothing about an event with a time.
+        draft.picked = Slot(start: draft.slot.start + 36_000, end: draft.slot.start + 39_600)
+        XCTAssertEqual(draft.alerts, [1440])
+    }
+
+    func test_alerts_inWords() {
+        func text(_ minutes: Int, _ isAllDay: Bool = false) -> String { Alert.text(minutes, isAllDay: isAllDay, calendar: .current) }
+        let nine = Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: 9))!.formatted(.clockTime)
+        XCTAssertEqual(Alert.usual(isAllDay: false).map { text($0) },
+                       ["when it starts", "5 minutes before", "10 minutes before", "15 minutes before", "30 minutes before", "1 hour before",
+                        "2 hours before", "1 day before", "2 days before", "1 week before"])
+        XCTAssertEqual(Alert.usual(isAllDay: true).map { text($0, true) },
+                       ["on the day at \(nine)", "1 day before at \(nine)", "2 days before at \(nine)", "1 week before at \(nine)"])
+    }
+
     func test_repeats_inWords() {
         func text(_ repeats: Repeats) -> String { repeats.text(in: TestDate.mondayCalendar) }
         XCTAssertEqual(text(Repeats(.week, days: Repeats.weekdays)), "every weekday")

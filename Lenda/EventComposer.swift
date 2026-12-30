@@ -12,6 +12,8 @@ struct EventComposer: View {
     @FocusState private var isWriting: Bool
     @State private var isPicking = false
     @State private var problem: String?
+    /// What an event gets there when nothing is said about alerts.
+    @State private var usualAlerts: [Int] = []
     /// What the line said before speaking added to it.
     @State private var written = ""
     /// The line as speaking left it, to notice when it was changed by hand.
@@ -35,6 +37,9 @@ struct EventComposer: View {
             store.outline = nil
         }
         .onChange(of: outline, initial: true) { store.outline = $1 }
+        .onChange(of: [draft.calendar?.id, "\(draft.slot.isAllDay)"], initial: true) {
+            usualAlerts = store.usualAlerts(in: draft.calendar, isAllDay: draft.slot.isAllDay)
+        }
         .onChange(of: isWriting) { _, isWriting in
             guard isWriting else { return }
             isPicking = false
@@ -57,6 +62,8 @@ struct EventComposer: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: voice.state) { $1 == .listening }
         .task(id: "\(voice.isOn) \(draft.line)") { await think() }
     }
+
+    private var alerts: [Int] { draft.alerts ?? usualAlerts }
 
     private var outline: Outline? {
         draft.slot.isAllDay ? nil : Outline(start: draft.slot.start, end: draft.slot.end, color: color)
@@ -134,6 +141,7 @@ struct EventComposer: View {
                 .accessibilityLabel("Time: \(timeText(draft.slot))")
                 .accessibilityHint(draft.slot.isAllDay ? "Gives it a time" : "Opens date and time pickers")
                 repeatMenu
+                AlertMenu(alerts: alerts, isAllDay: draft.slot.isAllDay, calendar: draft.reader.calendar) { draft.alerts = $0 }
                 alternatives
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -278,6 +286,10 @@ struct EventComposer: View {
             return String(localized: "Repeats for ever. Choose above when it ends.")
         }
         if draft.slot.end <= store.now() { return String(localized: "This is in the past.") }
+        // Only what was asked for.
+        if draft.repeats == nil, let alerts = draft.alerts, !alerts.isEmpty, alerts.allSatisfy({ draft.slot.start - Double($0) * 60 <= store.now() }) {
+            return String(localized: "It's too late for that alert.")
+        }
         let hours = draft.slot.end.timeIntervalSince(draft.slot.start) / 3600
         if !draft.slot.isAllDay, hours > 12 { return String(localized: "That's \(Int(hours)) hours long.") }
         // Not with itself, once it was added and the panel is on its way out.
@@ -309,7 +321,8 @@ struct EventComposer: View {
         guard !Task.isCancelled else { return }
         if let hints = await EventHints.hints(for: line), !Task.isCancelled { draft.apply(hints, to: line) }
         guard !Task.isCancelled, !voice.isOn else { return }
-        var words = AttributedString([draft.title, dayText(draft.slot), timeText(draft.slot), draft.repeats?.text(in: draft.reader.calendar), note].compactMap { $0 }.joined(separator: ", "))
+        var words = AttributedString([draft.title, dayText(draft.slot), timeText(draft.slot), draft.repeats?.text(in: draft.reader.calendar),
+                                      alerts.isEmpty ? nil : String(localized: "alert \(alerts.map { Alert.text($0, isAllDay: draft.slot.isAllDay, calendar: draft.reader.calendar) }.formatted())"), note].compactMap { $0 }.joined(separator: ", "))
         words.accessibilitySpeechAnnouncementPriority = .low
         AccessibilityNotification.Announcement(words).post()
     }

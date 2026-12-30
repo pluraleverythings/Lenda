@@ -105,6 +105,8 @@ struct NewEvent: Equatable {
     var location: String?
     var calendarID: String
     var repeats: Repeats?
+    /// As `Alert` has them. Nil for what is usual in that calendar.
+    var alerts: [Int]?
 }
 
 /// An event this app has written.
@@ -144,6 +146,8 @@ protocol CalendarSource: AnyObject {
     var calendars: [EventCalendar] { get }
     /// Those that events can be added to, the user's default first.
     var writableCalendars: [EventCalendar] { get }
+    /// The alerts a new event gets there when nothing is said about them.
+    func usualAlerts(in calendarID: String, isAllDay: Bool) -> [Int]
     func add(_ event: NewEvent) throws -> SavedEvent
     /// Removes that event, with all its repeats, or throws and removes nothing.
     func remove(_ saved: SavedEvent) throws
@@ -154,5 +158,6 @@ protocol CalendarSource: AnyObject {
 
 extension CalendarSource {
     var hasToAsk: Bool { false }
+    func usualAlerts(in calendarID: String, isAllDay: Bool) -> [Int] { [] }
     func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController? { nil }
 }
