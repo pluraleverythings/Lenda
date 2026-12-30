@@ -112,12 +112,34 @@ final class EventKitCalendarSource: CalendarSource {
         try store.remove(event, span: .futureEvents, commit: true)
     }
 
+    func grip(onEvent id: String, start: Date) -> Grip? {
+        guard let event = find(id, start), event.calendar?.allowsContentModifications == true,
+              event.organizer?.isCurrentUser ?? true else { return nil }
+        return Grip(repeats: event.hasRecurrenceRules || event.isDetached, hasGuests: event.hasAttendees)
+    }
+
+    func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String {
+        guard let event = find(id, start) else { throw CalendarWriteError.notFound }
+        event.startDate = slot.start
+        event.endDate = slot.end
+        do {
+            // The days it repeats on move along with it.
+            try store.save(event, span: andLater ? .futureEvents : .thisEvent, commit: true)
+        } catch {
+            event.reset()    // or it would still look moved
+            throw error
+        }
+        return Self.id(of: event)
+    }
+
     func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController? {
-        // Looking it up by identifier alone gives the first of a repeating event.
+        find(id, start).map { EventScreen(event: $0, close: close) }
+    }
+
+    /// Looking it up by identifier alone gives the first of a repeating event.
+    private func find(_ id: String, _ start: Date) -> EKEvent? {
         let around = store.predicateForEvents(withStart: start - 1, end: start + 1, calendars: store.calendars(for: .event))
-        return store.events(matching: around)
-            .first { Self.id(of: $0) == id && $0.startDate == start }
-            .map { EventScreen(event: $0, close: close) }
+        return store.events(matching: around).first { Self.id(of: $0) == id && $0.startDate == start }
     }
 
     private static func id(of event: EKEvent) -> String { event.eventIdentifier ?? event.calendarItemIdentifier }

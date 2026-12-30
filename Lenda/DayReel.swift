@@ -327,6 +327,8 @@ struct FeaturedDay: View {
                         return Found.nearest(to: point, in: shape.events) ?? (knowledge == .all ? shape.freeTime(at: point, now: now) : nil)
                     } sketch: {
                         shape($1).sketch(at: $0)
+                    } move: {
+                        shape($3).move($0, to: $1, grip: $2)
                     }
                 }
             }

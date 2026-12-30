@@ -46,7 +46,7 @@ final class SampleCalendarSource: CalendarSource {
             result += events(inWeek: week)
             week = calendar.date(byAdding: .weekOfYear, value: 1, to: week)!
         }
-        return (result + added).filter { $0.start < end && $0.end > start }
+        return (result.map(moved) + added.map(moved)).filter { $0.start < end && $0.end > start }
     }
 
     // MARK: - Adding
@@ -67,6 +67,23 @@ final class SampleCalendarSource: CalendarSource {
     }
 
     func remove(_ saved: SavedEvent) throws { added.removeAll { $0.id == saved.id } }
+
+    /// By what it is called and when it was there first.
+    private var moves: [String: Slot] = [:]
+    private func key(_ id: String, _ start: Date) -> String { "\(id)#\(start)" }
+    private func moved(_ event: SourceEvent) -> SourceEvent {
+        guard let slot = moves[key(event.id, event.start)] else { return event }
+        return SourceEvent(id: event.id, title: event.title, start: slot.start, end: slot.end, isAllDay: event.isAllDay, location: event.location,
+                           calendarID: event.calendarID, calendarName: event.calendarName, cgColor: event.cgColor, isReadOnly: event.isReadOnly)
+    }
+
+    func grip(onEvent id: String, start: Date) -> Grip? { Grip(repeats: id == "standup", hasGuests: id.hasPrefix("Design review")) }
+
+    /// Always just the one.
+    func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String {
+        moves[moves.first { $0.key.hasPrefix(id + "#") && $0.value.start == start }?.key ?? key(id, start)] = slot
+        return id
+    }
 
     // MARK: - Weeks
 

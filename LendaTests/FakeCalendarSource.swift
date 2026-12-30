@@ -48,6 +48,20 @@ final class FakeCalendarSource: CalendarSource {
         events.removeAll { $0.id == saved.id }
     }
 
+    var grip: Grip? = Grip()
+    private(set) var moves: [(id: String, andLater: Bool)] = []
+
+    func grip(onEvent id: String, start: Date) -> Grip? { grip }
+
+    func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String {
+        if let writeError { throw writeError }
+        guard let index = events.firstIndex(where: { $0.id == id && $0.start == start }) else { throw CalendarWriteError.notFound }
+        moves.append((id, andLater))
+        let new = SourceEvent.make(id: id + "'", title: events[index].title, start: slot.start, end: slot.end)
+        events[index] = new
+        return new.id
+    }
+
     private(set) var opened: (id: String, start: Date)?
 
     func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController? {

@@ -44,6 +44,9 @@ beside them, with the year in the corner.
   usual alert for that calendar, the one set for the phone in Settings, and leaves it as it is.
 - **Or point at a time.** Rest a finger on an empty part of a dial, on a day or in the week, slide
   to the right quarter of an hour and let go. Then all that is left to write is what it is.
+- **Move an event** the same way: rest a finger on it on a dial until it lifts, slide it to another time, or in the
+  week to another day, and let go. Slide off the dial to leave it. One that repeats, or has guests, asks first. Undo puts it back.
+  Invitations, and what is on a calendar you can't change, stay where they are.
 - **A week on one page.** The **week** key, or a swipe to the left, puts a dial per day side by
   side on one scale, over the whole screen, with whole-day events as lines across the days they
   take. Events say what they are where there is room; tap one for the rest, or slide a finger

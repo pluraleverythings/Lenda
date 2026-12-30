@@ -273,10 +273,10 @@ final class CalendarStoreTests: XCTestCase {
         try store.add(dinner())
         XCTAssertEqual(store.days(inWeek: 0)[1].events.count, 2)    // the fake never calls onChange
         let kept = source.events[0].id
-        try store.undoAdd()
+        try store.undo()
         XCTAssertEqual(source.events.map(\.id), [kept])
         XCTAssertEqual(store.days(inWeek: 0)[1].events.count, 1)
-        try store.undoAdd()
+        try store.undo()
         XCTAssertEqual(source.events.count, 1)
     }
 
@@ -311,7 +311,7 @@ final class CalendarStoreTests: XCTestCase {
         XCTAssertEqual(second.quickCalendar, "home")
         try second.add(dinner())
         XCTAssertEqual(titles(second).count, 2)
-        try second.undoAdd()
+        try second.undo()
         XCTAssertEqual(titles(second), [], "undoing hides it again")
     }
 
@@ -350,9 +350,53 @@ final class CalendarStoreTests: XCTestCase {
         source.writeError = nil
         try store.add(dinner())
         source.writeError = CalendarWriteError.notFound
-        XCTAssertThrowsError(try store.undoAdd())
+        XCTAssertThrowsError(try store.undo())
         XCTAssertNotNil(store.lastAdded)
         XCTAssertEqual(source.events.count, 1)
+    }
+
+    func test_moving_isAtOnceAndCanBeUndone() async throws {
+        let source = FakeCalendarSource()
+        let store = makeStore(source)
+        source.events = [.make(id: "a", start: TestDate.date(hour: 10), end: TestDate.date(hour: 11, minute: 30))]
+        await store.becameActive()
+        let event = store.days(inWeek: 0)[0].events[0]
+        let slot = Slot(start: TestDate.date(day: 12, hour: 14), end: TestDate.date(day: 12, hour: 15, minute: 30))
+        store.drop(event, at: slot, try XCTUnwrap(store.grip(on: event)))
+        XCTAssertTrue(store.days(inWeek: 0)[0].events.isEmpty)
+        XCTAssertEqual(store.days(inWeek: 0)[2].events.map(\.start), [slot.start])
+        try store.undo()    // though it is called something else since
+        XCTAssertEqual(store.days(inWeek: 0)[0].events.map(\.end), [event.end])
+        XCTAssertNil(store.lastChange)
+    }
+
+    func test_movingARepeatOrGuests_asksFirst_andAFailureSaysSo() async throws {
+        let source = FakeCalendarSource()
+        let store = makeStore(source)
+        source.events = [.make(id: "a", start: TestDate.date(hour: 10), end: TestDate.date(hour: 11))]
+        source.grip = Grip(repeats: true)
+        await store.becameActive()
+        let event = store.days(inWeek: 0)[0].events[0], slot = Slot(start: event.start + 900, end: event.end + 900)
+        store.drop(event, at: slot, try XCTUnwrap(store.grip(on: event)))
+        XCTAssertTrue(source.moves.isEmpty)
+        source.writeError = CalendarWriteError.notFound
+        store.carryOut(try XCTUnwrap(store.asking), andLater: true)
+        XCTAssertNotNil(store.problem)
+        XCTAssertNil(store.lastChange)
+        source.writeError = nil
+        store.carryOut(try XCTUnwrap(store.asking), andLater: true)
+        try store.undo()
+        XCTAssertEqual(source.moves.map(\.andLater), [true, true], "back with all that went along")
+    }
+
+    func test_nothingWithoutHoursOfItsOwn_isPickedUp() async throws {
+        let source = FakeCalendarSource()
+        let store = makeStore(source)
+        source.events = [.make(id: "night", start: TestDate.date(hour: 22), end: TestDate.date(day: 11, hour: 2)),
+                         .make(id: "whole", start: TestDate.date(), end: TestDate.date(day: 11), isAllDay: true)]
+        await store.becameActive()
+        let days = store.days(inWeek: 0)
+        XCTAssertEqual((days[0].events + days[1].events).map { store.grip(on: $0) != nil }, [false, true, false], "only from the day it starts on")
     }
 
     func test_wholeDay_takenBack_hasItsHoursAgain() {

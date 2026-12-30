@@ -115,6 +115,14 @@ struct SavedEvent: Equatable {
     let event: NewEvent
 }
 
+/// What moving an event would do besides.
+struct Grip: Equatable {
+    /// There are others like it.
+    var repeats = false
+    /// They are told.
+    var hasGuests = false
+}
+
 struct EventCalendar: Identifiable, Equatable {
     let id: String
     let title: String
@@ -127,7 +135,7 @@ enum CalendarWriteError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noCalendar: String(localized: "That calendar can't be added to any more. Choose another one.")
-        case .notFound: String(localized: "The event has changed since. Remove it in the Calendar app.")
+        case .notFound: String(localized: "The event has changed since. Open it in the Calendar app.")
         }
     }
 }
@@ -151,6 +159,10 @@ protocol CalendarSource: AnyObject {
     func add(_ event: NewEvent) throws -> SavedEvent
     /// Removes that event, with all its repeats, or throws and removes nothing.
     func remove(_ saved: SavedEvent) throws
+    /// Nil for one that isn't the user's to move, or isn't there any more.
+    func grip(onEvent id: String, start: Date) -> Grip?
+    /// Moves that one, and all after it if asked. Returns what it is called from then on.
+    func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String
     /// The provider's own screen for an event, to read all of it, change it or answer it.
     /// `start` tells the repeats of one event apart. Nil if it isn't there any more.
     func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController?
@@ -158,6 +170,8 @@ protocol CalendarSource: AnyObject {
 
 extension CalendarSource {
     var hasToAsk: Bool { false }
+    func grip(onEvent id: String, start: Date) -> Grip? { nil }
+    func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String { throw CalendarWriteError.notFound }
     func usualAlerts(in calendarID: String, isAllDay: Bool) -> [Int] { [] }
     func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController? { nil }
 }

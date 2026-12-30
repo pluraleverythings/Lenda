@@ -142,6 +142,7 @@ struct AgendaView: View {
             EventSheet(store: store, event: event)
         }
         .sheet(isPresented: $showsSettings) { SettingsSheet() }
+        .modifier(MoveQuestion(store: store))
         // The index, not the date: a new time zone gives the same day another midnight.
         .onChange(of: todayIndex) { old, new in
             // Someone looking at today, or this week, when it rolls over still wants that.
@@ -159,7 +160,7 @@ struct AgendaView: View {
 
     /// With nothing going on that words would get in the way of.
     private var isQuiet: Bool {
-        draft == nil && search == nil && store.lastAdded == nil && store.opened == nil && !reel.isZoomed && !showsSettings && !pickingDate && scenePhase == .active
+        draft == nil && search == nil && store.lastChange == nil && store.opened == nil && !reel.isZoomed && !showsSettings && !pickingDate && scenePhase == .active
     }
 
     /// One thing each time the app comes to rest, or at once what a swipe the wrong way was after.
@@ -208,8 +209,8 @@ struct AgendaView: View {
     private var addBar: some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
-            if draft == nil, let added = store.lastAdded {
-                undo(added)
+            if draft == nil, let change = store.lastChange {
+                undo(change)
             } else {
                 Group {
                     if showsWeek {
@@ -236,27 +237,33 @@ struct AgendaView: View {
         .padding(.trailing, Knob.outer + 4)
         .padding(.bottom, 8)
         .onChange(of: reel.topDay) { old, _ in
-            if let added = store.lastAdded, old == store.dayIndex(for: added.event.slot.start) { store.forgetAdded() }
+            let date: Date? = switch store.lastChange {
+            case .added(let added): added.event.slot.start
+            case .moved(let move): move.slot.start
+            case nil: nil
+            }
+            if let date, old == store.dayIndex(for: date) { store.forgetChange() }
         }
-        .onChange(of: store.lastAdded) { _, added in
+        .onChange(of: store.lastChange) {
+            undoProblem = nil
             // What was just added has to be in sight.
-            if let added {
+            if let added = store.lastAdded {
                 bringOutWeekend(for: added.event.slot.start)
                 takeOff(added.event.slot.start)
             }
         }
         // Searching hides it, so its time starts again after that.
-        .task(id: search == nil ? store.lastAdded : nil) {
-            guard search == nil, store.lastAdded != nil else { return }
+        .task(id: search == nil ? store.lastChange : nil) {
+            guard search == nil, store.lastChange != nil else { return }
             try? await Task.sleep(for: undoTime)
-            if !Task.isCancelled, undoProblem == nil { store.forgetAdded() }
+            if !Task.isCancelled, undoProblem == nil { store.forgetChange() }
         }
         .task(id: search == nil ? undoProblem : nil) {
             guard search == nil, undoProblem != nil else { return }
             try? await Task.sleep(for: undoTime)
-            if !Task.isCancelled { store.forgetAdded() }
+            if !Task.isCancelled { store.forgetChange() }
         }
-        .sensoryFeedback(.success, trigger: store.lastAdded) { $1 != nil }
+        .sensoryFeedback(.success, trigger: store.lastChange) { $1 != nil }
     }
 
     /// Only to a dial that is in sight.
@@ -317,13 +324,17 @@ struct AgendaView: View {
         .accessibilityShowsLargeContentViewer { Text("Today") }
     }
 
-    private func undo(_ added: SavedEvent) -> some View {
-        HStack(spacing: 12) {
-            Text(undoProblem ?? String(localized: "Added \(added.event.title)")).lineLimit(undoProblem == nil ? 1 : 3)
+    private func undo(_ change: CalendarStore.Change) -> some View {
+        let done = switch change {
+        case .added(let added): String(localized: "Added \(added.event.title)")
+        case .moved(let move): String(localized: "Moved \(move.event.title)")
+        }
+        return HStack(spacing: 12) {
+            Text(undoProblem ?? done).lineLimit(undoProblem == nil ? 1 : 3)
                 .minimumScaleFactor(0.85)
                 .foregroundStyle(undoProblem == nil ? DR.ink : DR.error)
             Button {
-                do { try store.undoAdd() } catch { undoProblem = error.localizedDescription }
+                do { try store.undo() } catch { undoProblem = error.localizedDescription }
             } label: {
                 Text("Undo").fontWeight(.semibold).foregroundStyle(DR.accentInk)
                     .frame(minHeight: 44).contentShape(Rectangle().inset(by: -8))
@@ -348,7 +359,7 @@ struct AgendaView: View {
     private func open(speaking: Bool) {
         reel.finishRun()
         reel.isZoomed = false
-        store.forgetAdded()
+        store.forgetChange()
         undoProblem = nil
         // A week marks no other day as the one in focus.
         let day = showsWeek ? store.mainDay(inWeek: topWeek, showsWeekend: showsWeekend) : reel.topDay
@@ -553,6 +564,26 @@ struct AgendaView: View {
         } else {
             reel.jump(to: Double(target), taking: 0.6)
         }
+    }
+}
+
+/// Asks before others are moved or told.
+private struct MoveQuestion: ViewModifier {
+    @ObservedObject var store: CalendarStore
+
+    func body(content: Content) -> some View {
+        let move = store.asking
+        let time = move?.slot.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()) ?? ""
+        content
+            .confirmationDialog("Move \(move?.event.title ?? "") to \(time)?", isPresented: Binding { store.asking != nil } set: { if !$0 { store.asking = nil } },
+                                titleVisibility: .visible, presenting: move) { move in
+                Button(move.grip.repeats ? "Only this one" : "Move") { store.carryOut(move) }
+                if move.grip.repeats { Button("This and all later ones") { store.carryOut(move, andLater: true) } }
+            } message: { move in
+                if move.grip.hasGuests { Text("The people invited will be told.") }
+            }
+            .alert("That didn't work", isPresented: Binding { store.problem != nil } set: { if !$0 { store.problem = nil } }, presenting: store.problem) { _ in
+            } message: { Text($0) }
     }
 }
 

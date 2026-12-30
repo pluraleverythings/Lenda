@@ -216,6 +216,8 @@ private struct WeekPage: View {
                     shape.find($0, height: $1, now: now, knowledge: store.knowledge)
                 } sketch: {
                     shape.sketch(at: $0, height: $1)
+                } move: {
+                    shape.move($0, to: $1, grip: $2, height: $3)
                 }
                 .modifier(EventDetail(event: $opened, anchor: .rect(openedFrame)))
                 .accessibilityHidden(true)
@@ -357,6 +359,11 @@ struct WeekShape {
         let day = day(at: point)
         return week.days.firstIndex { $0.id == day?.id }.flatMap { dial($0, height: height).sketch(at: point) }
     }
+
+    func move(_ event: DayEvent, to finger: CGPoint, grip: CGFloat, height: CGFloat) -> Found? {
+        let day = day(at: finger)
+        return week.days.firstIndex { $0.id == day?.id }.flatMap { dial($0, height: height).move(event, to: finger, grip: grip) }
+    }
 }
 
 /// One dial of them, or the only one.
@@ -375,14 +382,33 @@ struct DialShape {
     /// An event of an hour from the nearest quarter on, or up to what comes next. Nil well off the
     /// dial, which is the way to think better of it.
     func sketch(at point: CGPoint) -> Found? {
-        guard frame.insetBy(dx: -44, dy: -24).contains(point) else { return nil }
-        let quarter = 900.0, day = day
-        let latest = strip.window.end - quarter
-        let start = min(latest, max(strip.window.start, Date(timeIntervalSinceReferenceDate:
-            (date(at: point).timeIntervalSinceReferenceDate / quarter).rounded() * quarter)))
+        guard isNear(point) else { return nil }
+        let start = quarter(at: point.y)
         let next = day.busy.map(\.start).filter { $0 > start }.min() ?? .distantFuture
-        let end = max(start + quarter, min(start + 3600, next))
+        let end = max(start + Self.quarter, min(start + 3600, next))
         return .new(Slot(start: start, end: end), band(start, end))
+    }
+
+    /// An event under a finger that has hold of it that far from its top. In its own place it keeps
+    /// its own time, which need not be on a quarter.
+    func move(_ event: DayEvent, to finger: CGPoint, grip: CGFloat) -> Found? {
+        guard isNear(finger) else { return nil }
+        let isBack = abs(date(at: CGPoint(x: finger.x, y: finger.y - grip)).timeIntervalSince(event.start)) < Self.quarter / 2
+        let start = isBack ? event.start : quarter(at: finger.y - grip)
+        let slot = Slot(start: start, end: start + event.end.timeIntervalSince(event.start))
+        var band = band(slot.start, slot.end)
+        band.size.height = max(6, band.height)
+        return .moved(event, slot, band)
+    }
+
+    private static let quarter = 900.0
+
+    private func isNear(_ finger: CGPoint) -> Bool { frame.insetBy(dx: -44, dy: -24).contains(finger) }
+
+    /// The nearest one on the dial.
+    private func quarter(at y: CGFloat) -> Date {
+        let nearest = (date(at: CGPoint(x: 0, y: y)).timeIntervalSinceReferenceDate / Self.quarter).rounded() * Self.quarter
+        return min(strip.window.end - Self.quarter, max(strip.window.start, Date(timeIntervalSinceReferenceDate: nearest)))
     }
 
     private func date(at point: CGPoint) -> Date {
@@ -401,9 +427,11 @@ enum Found {
     case free(FreeTime, CGRect)
     /// Not there yet.
     case new(Slot, CGRect)
+    /// Picked up, and where it would go.
+    case moved(DayEvent, Slot, CGRect)
 
     var frame: CGRect {
-        switch self { case .event(_, let frame), .free(_, let frame), .new(_, let frame): frame }
+        switch self { case .event(_, let frame), .free(_, let frame), .new(_, let frame), .moved(_, _, let frame): frame }
     }
 
     var event: DayEvent? { if case .event(let event, _) = self { event } else { nil } }
@@ -415,6 +443,7 @@ enum Found {
         case .event(let event, _): event.id
         case .free(let free, _): "\(free.end)"    // the start of today's moves with now
         case .new(let slot, _): "new \(slot.start)"
+        case .moved(_, let slot, _): "moved \(slot.start)"
         }
     }
 
@@ -429,8 +458,8 @@ enum Found {
 }
 
 /// Names what is under a finger that rests on the dials or slides over them. One that keeps still
-/// where it began to, with nothing on there, sketches a new event: it slides to its time and is
-/// written once the finger lifts.
+/// where it began to picks up the event there, to be dropped at another time. With nothing on
+/// there it sketches a new one: it slides to its time and is written once the finger lifts.
 struct EventFinder: View {
     /// Of the part that feels the finger, from the left. All of it by default.
     var width: CGFloat?
@@ -438,34 +467,49 @@ struct EventFinder: View {
     var tapped: (CGPoint, CGFloat) -> Void = { _, _ in }
     let find: (CGPoint, CGFloat) -> Found?
     let sketch: (CGPoint, CGFloat) -> Found?
+    /// An event, the finger, how far that is from the event's top, and the height.
+    let move: (DayEvent, CGPoint, CGFloat, CGFloat) -> Found?
 
     @EnvironmentObject private var store: CalendarStore
     @State private var finger: CGPoint?
     /// Where the hold began, until it moves from there.
     @State private var rest: CGPoint?
     @State private var isSketching = false
+    /// What was picked up.
+    @State private var held: (event: DayEvent, offset: CGFloat, grip: Grip)?
+
+    private func found(_ height: CGFloat) -> Found? {
+        guard let finger else { return nil }
+        if let held { return move(held.event, finger, held.offset, height) }
+        return isSketching ? sketch(finger, height) : find(finger, height)
+    }
 
     var body: some View {
         GeometryReader { proxy in
-            let found = finger.flatMap { isSketching ? sketch($0, proxy.size.height) : find($0, proxy.size.height) }
+            let found = found(proxy.size.height)
             TouchReader(tapped: { tapped($0, proxy.size.height) }, held: { point in
                 if finger == nil { rest = point }
                 if let from = rest, point.map({ hypot($0.x - from.x, $0.y - from.y) > 8 }) ?? true { rest = nil }
                 finger = point
-                if point == nil { isSketching = false }
-            }, lifted: { if let slot = found?.slot { store.wanted = slot } })
+                if point == nil { (isSketching, held) = (false, nil) }
+            }, lifted: {
+                if let slot = found?.slot { store.wanted = slot }
+                if let held, case .moved(let event, let slot, _) = found { store.drop(event, at: slot, held.grip) }
+            })
                 .frame(width: width)
                 .task(id: rest) {
                     guard let rest else { return }
                     try? await Task.sleep(for: .seconds(0.45))
-                    if self.rest == rest, find(rest, proxy.size.height)?.event == nil { isSketching = true }
+                    guard self.rest == rest else { return }
+                    guard case .event(let event, let frame) = find(rest, proxy.size.height) else { return isSketching = true }
+                    if let grip = store.grip(on: event) { held = (event, rest.y - frame.minY, grip) }
                 }
                 .overlay(alignment: .topLeading) {
                     if let found {
-                        let isDashed = found.event == nil, isNew = found.slot != nil
+                        let isDashed = found.event == nil && held == nil, isNew = found.slot != nil
                         RoundedRectangle(cornerRadius: 2)
                             .stroke(isNew ? DR.accent : isDashed ? DR.inkSecondary : DR.ink, style: StrokeStyle(lineWidth: 2, dash: isDashed ? [4, 2.5] : []))
-                            .background { if isNew { DR.key.opacity(0.85) } }
+                            .background { if isNew { DR.key.opacity(0.85) } else if let held { held.event.color } }
                             .frame(width: found.frame.width, height: found.frame.height)
                             .offset(x: found.frame.minX, y: found.frame.minY)
                     }
@@ -484,9 +528,9 @@ struct EventFinder: View {
                     }
                 }
                 .sensoryFeedback(trigger: found?.id) { _, new in
-                    new == nil ? nil : found?.event != nil || isSketching ? .selection : .impact(flexibility: .soft, intensity: 0.5)
+                    new == nil ? nil : found?.event != nil || isSketching || held != nil ? .selection : .impact(flexibility: .soft, intensity: 0.5)
                 }
-                .sensoryFeedback(.impact(weight: .medium), trigger: isSketching) { $1 }
+                .sensoryFeedback(.impact(weight: .medium), trigger: isSketching || held != nil) { $1 }
         }
     }
 }
@@ -504,6 +548,10 @@ private struct Tip: View {
                 lines(free.title, free.detail)
             case .new(let slot, _):
                 lines("\(slot.start.formatted(.clockTime))–\(slot.end.formatted(.clockTime))", String(localized: "New event"))
+            case .moved(let event, let slot, _):
+                Capsule().fill(event.color).frame(width: 4)
+                let day = event.day.contains(slot.start) ? "" : slot.start.formatted(.dateTime.weekday(.abbreviated).day()) + ", "
+                lines("\(day)\(slot.start.formatted(.clockTime))–\(slot.end.formatted(.clockTime))", event.title)
             }
         }
         .dynamicTypeSize(...DR.largestLabel)

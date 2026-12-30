@@ -125,6 +125,21 @@ final class WeekTests: XCTestCase {
         XCTAssertEqual(FreeTime.until(today: days([holiday])[0], later: days([holiday])[1...], calendar: calendar), "for two weeks")
     }
 
+    func testAnEventPickedUp_goesByQuarters_andKeepsItsTimeInItsPlace() {
+        let interval = DateInterval(start: TestDate.date(), end: TestDate.date(day: 11))
+        let day = DayBucket(interval: interval, sources: [.make(start: TestDate.date(hour: 10, minute: 10), end: TestDate.date(hour: 11, minute: 40))])
+        // Ten points to the hour, held one point below its top.
+        let shape = DialShape(day: day, strip: DayStrip(day: day, calendar: TestDate.calendar), frame: CGRect(x: 0, y: 0, width: 30, height: 120))
+        func time(_ y: CGFloat, x: CGFloat = 10) -> Slot? {
+            if case .moved(_, let slot, _) = shape.move(day.events[0], to: CGPoint(x: x, y: y), grip: 1) { slot } else { nil }
+        }
+        XCTAssertEqual(time(22.7), Slot(start: day.events[0].start, end: day.events[0].end))
+        XCTAssertEqual(time(53.4), Slot(start: TestDate.date(hour: 13, minute: 15), end: TestDate.date(hour: 14, minute: 45)))
+        XCTAssertEqual(time(-10)?.start, TestDate.date(hour: 8))
+        XCTAssertEqual(time(130)?.start, TestDate.date(hour: 19, minute: 45))
+        XCTAssertNil(time(50, x: 90), "off the dial it is let go")
+    }
+
     func testAFingerThatRests_sketchesAnHour_upToWhatComesNext() {
         let day = week([event("Lunch", at(1, 13), at(1, 14)), event("Holiday", at(1, 0), at(2, 0), allDay: true)]).days[1]
         // Eight to eight, ten points an hour.

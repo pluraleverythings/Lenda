@@ -15,8 +15,14 @@ final class CalendarStore: ObservableObject {
 
     @Published private(set) var access: AccessState = .unknown
     @Published private(set) var lastError: String?
-    /// What was added last, for as long as it can be undone.
-    @Published private(set) var lastAdded: SavedEvent?
+    /// What was done last, for as long as it can be undone.
+    @Published private(set) var lastChange: Change?
+    enum Change: Equatable { case added(SavedEvent), moved(Move) }
+    var lastAdded: SavedEvent? { if case .added(let saved) = lastChange { saved } else { nil } }
+    /// An event dropped on another time, while it is asked what that is to do.
+    @Published var asking: Move?
+    /// Why something wasn't done.
+    @Published var problem: String?
     /// The event being written, to be sketched on its day.
     @Published var outline: Outline?
     /// Where on the screen that event is: in its panel, and sketched on the dials. Not published,
@@ -161,27 +167,67 @@ final class CalendarStore: ObservableObject {
     private var broughtOut: String?
 
     func add(_ event: NewEvent) throws {
-        lastAdded = try source.add(event)
+        lastChange = .added(try source.add(event))
         broughtOut = hiddenCalendars.remove(event.calendarID)    // what was just added has to be in sight
         invalidate()    // the source's own notice may take a while
     }
 
     /// Only ever removes what `add` put there.
-    func undoAdd() throws {
-        guard let saved = lastAdded else { return }
-        try source.remove(saved)
-        lastAdded = nil
-        if let broughtOut { hiddenCalendars.insert(broughtOut) }
+    func undo() throws {
+        switch lastChange {
+        case .added(let saved):
+            try source.remove(saved)
+            if let broughtOut { hiddenCalendars.insert(broughtOut) }
+        case .moved(let move):
+            _ = try source.move(event: move.id, start: move.slot.start, to: Slot(start: move.event.start, end: move.event.end), andLater: move.andLater)
+        case nil: return
+        }
+        lastChange = nil
         invalidate()
     }
 
-    func forgetAdded() { if lastAdded != nil { lastAdded = nil } }
+    func forgetChange() { if lastChange != nil { lastChange = nil } }
+
+    // MARK: - Moving
+
+    struct Move: Equatable {
+        let event: DayEvent
+        let slot: Slot
+        let grip: Grip
+        var andLater = false
+        /// What it is called once it has moved.
+        var id: String
+    }
+
+    /// Nil when it isn't one to pick up and drop at another time.
+    func grip(on event: DayEvent) -> Grip? {
+        event.coversDay || event.startsEarlier ? nil : source.grip(onEvent: event.sourceID, start: event.start)
+    }
+
+    /// At once, unless others would move or be told.
+    func drop(_ event: DayEvent, at slot: Slot, _ grip: Grip) {
+        guard slot.start != event.start else { return }
+        let move = Move(event: event, slot: slot, grip: grip, id: event.sourceID)
+        if grip == Grip() { carryOut(move) } else { asking = move }
+    }
+
+    func carryOut(_ move: Move, andLater: Bool = false) {
+        do {
+            var move = move
+            move.andLater = andLater
+            move.id = try source.move(event: move.id, start: move.event.start, to: move.slot, andLater: andLater)
+            lastChange = .moved(move)
+        } catch {
+            problem = error.localizedDescription
+        }
+        invalidate()
+    }
 
     // MARK: - Opening
 
     /// It may be changed there, so what was added can't simply be undone any more.
     func open(_ event: DayEvent) {
-        forgetAdded()
+        forgetChange()
         opened = event
     }
 
