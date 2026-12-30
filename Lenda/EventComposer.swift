@@ -12,8 +12,6 @@ struct EventComposer: View {
     @FocusState private var isWriting: Bool
     @State private var isPicking = false
     @State private var problem: String?
-    @State private var height: CGFloat = 230
-    @State private var pull = PullDown()
     /// What the line said before speaking added to it.
     @State private var written = ""
     /// The line as speaking left it, to notice when it was changed by hand.
@@ -31,21 +29,7 @@ struct EventComposer: View {
     private var color: Color { draft.calendar?.cgColor.map(Color.init(cgColor:)) ?? .gray }
 
     var body: some View {
-        // Longer than its room only when large type leaves too little above the keyboard.
-        ScrollView {
-            content.background {
-                GeometryReader { proxy in Color.clear.onChange(of: proxy.size.height, initial: true) { height = $1 } }
-            }
-            .pulls(pull, close: close)
-        }
-        .frame(maxHeight: height)
-        .background {
-            UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18)
-                .fill(DR.key)
-                .shadow(color: .black.opacity(0.22), radius: 10, y: -2)
-                .ignoresSafeArea()
-        }
-        .pulled(by: pull)
+        Panel(close: close) { content } footer: { keys }
         .onAppear { if !voice.isOn { isWriting = true } }
         .onDisappear {
             voice.stop()
@@ -85,21 +69,22 @@ struct EventComposer: View {
             Rectangle().fill(DR.rule).frame(height: DR.hairline)
             if voice.isOn { Grille(levels: voice.levels) }
             preview
-            if isPicking { pickers }
+            if isPicking { SlotPickers(slot: Binding { draft.slot } set: { draft.picked = $0 }, calendar: draft.reader.calendar) }
             if let note = problem ?? voice.problem ?? note {
                 Text(note).font(DR.type(.footnote))
                     .foregroundStyle(problem ?? voice.problem == nil ? DR.inkSecondary : DR.error)
             }
-            HStack(spacing: 12) {
-                calendars
-                Spacer(minLength: 0)
-                Button("Add", action: add)
-                    .buttonStyle(AddKeyStyle())
-                    .disabled(draft.event == nil)
-            }
         }
-        .padding(.horizontal, DR.horizontalPadding)
-        .padding(.vertical, 14)
+    }
+
+    private var keys: some View {
+        HStack(spacing: 12) {
+            CalendarMenu(calendars: store.writableCalendars, choice: $draft.calendar)
+            Spacer(minLength: 0)
+            Button("Add", action: add)
+                .buttonStyle(MainKeyStyle())
+                .disabled(draft.event == nil)
+        }
     }
 
     // MARK: - The line
@@ -110,7 +95,7 @@ struct EventComposer: View {
                 .font(DR.type(.title3)).foregroundStyle(DR.ink)
                 .focused($isWriting)
                 .submitLabel(.done)
-                                .accessibilityLabel("New event")
+                .accessibilityLabel("New event")
                 .accessibilityHint("Say what and when in one line")
             if VoiceInput.isSupported {
                 Button { if voice.isOn { voice.stop() } else { voice.start() } } label: {
@@ -262,76 +247,7 @@ struct EventComposer: View {
         return clashes.isEmpty ? nil : String(localized: "Overlaps \(clashes.formatted())")
     }
 
-    // MARK: - By hand
-
-    private var pickers: some View {
-        VStack(spacing: 4) {
-            Toggle("All day", isOn: Binding(get: { draft.slot.isAllDay }, set: setAllDay))
-            DatePicker("Starts", selection: Binding(get: { draft.slot.start }, set: setStart),
-                       displayedComponents: draft.slot.isAllDay ? .date : [.date, .hourAndMinute])
-            DatePicker("Ends", selection: Binding(get: { shownEnd(draft.slot) }, set: setEnd), in: draft.slot.start...,
-                       displayedComponents: draft.slot.isAllDay ? .date : [.date, .hourAndMinute])
-        }
-        .font(DR.type(.subheadline)).foregroundStyle(DR.ink)
-        .tint(DR.accentInk)
-    }
-
-    /// A whole day ends at the midnight after it, but nobody would call it that.
-    private func shownEnd(_ slot: Slot) -> Date { slot.isAllDay ? max(slot.start, slot.end - 1) : slot.end }
-
-    private func midnight(after date: Date) -> Date {
-        let calendar = draft.reader.calendar
-        return calendar.startOfDay(for: calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date)) ?? date)
-    }
-
-    private func setAllDay(_ isAllDay: Bool) {
-        let calendar = draft.reader.calendar, slot = draft.slot
-        if isAllDay {
-            draft.picked = Slot(start: calendar.startOfDay(for: slot.start), end: midnight(after: slot.end - 1), isAllDay: true)
-        } else {
-            let start = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: slot.start) ?? slot.start
-            draft.picked = Slot(start: start, end: start + 3600)
-        }
-    }
-
-    /// Moves the whole event.
-    private func setStart(_ date: Date) {
-        let calendar = draft.reader.calendar, slot = draft.slot
-        if slot.isAllDay {
-            let start = calendar.startOfDay(for: date)
-            let days = calendar.dateComponents([.day], from: slot.start, to: slot.end).day ?? 1
-            draft.picked = Slot(start: start, end: calendar.date(byAdding: .day, value: max(1, days), to: start) ?? midnight(after: start), isAllDay: true)
-        } else {
-            draft.picked = Slot(start: date, end: date + slot.end.timeIntervalSince(slot.start))
-        }
-    }
-
-    private func setEnd(_ date: Date) {
-        draft.picked = Slot(start: draft.slot.start, end: draft.slot.isAllDay ? midnight(after: date) : max(date, draft.slot.start),
-                            isAllDay: draft.slot.isAllDay)
-    }
-
-    // MARK: - Which calendar, and adding
-
-    private var calendars: some View {
-        Menu {
-            Picker("Calendar", selection: Binding(get: { draft.calendar?.id }, set: { id in
-                draft.calendar = store.writableCalendars.first { $0.id == id }
-            })) {
-                ForEach(store.writableCalendars) { Text($0.title).tag(Optional($0.id)) }
-            }
-        } label: {
-            HStack(spacing: 7) {
-                Circle().fill(color).frame(width: 9, height: 9)
-                Text(draft.calendar?.title ?? String(localized: "No calendar")).lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down").font(DR.type(.caption2)).foregroundStyle(DR.inkSecondary)
-            }
-            .font(DR.type(.subheadline)).foregroundStyle(DR.ink)
-            .frame(minHeight: 44).contentShape(Rectangle())
-        }
-        .accessibilityLabel("Calendar")
-        .accessibilityValue(draft.calendar?.title ?? "None")
-    }
+    // MARK: - Adding
 
     private func add() {
         guard let event = draft.event else { return }
@@ -340,6 +256,7 @@ struct EventComposer: View {
             close()
         } catch {
             problem = error.localizedDescription
+            AccessibilityNotification.Announcement(error.localizedDescription).post()
             draft.calendar = store.writableCalendars.first { $0.id == event.calendarID } ?? store.writableCalendars.first
         }
     }
@@ -401,21 +318,6 @@ struct ListeningGlow: View {
         .animation(.easeOut(duration: 0.35), value: voice.state)
         .ignoresSafeArea()
         .allowsHitTesting(false)    // not hidden from VoiceOver as well: that would cover the page for it
-    }
-}
-
-/// The one key to press.
-private struct AddKeyStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(DR.type(.headline, .semibold))
-            .foregroundStyle(isEnabled ? DR.onAccentKey : DR.inkSecondary)
-            .padding(.horizontal, 22).frame(minHeight: 44)
-            .background(isEnabled ? DR.accentKey : DR.rule, in: Capsule())
-            .shadow(color: .black.opacity(0.3), radius: 0.5, y: 0.75)
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
     }
 }
 

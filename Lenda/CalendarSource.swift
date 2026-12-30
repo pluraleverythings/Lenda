@@ -54,6 +54,19 @@ struct Slot: Hashable {
     var start: Date
     var end: Date
     var isAllDay = false
+
+    func wholeDays(in calendar: Calendar) -> Slot {
+        let last = calendar.startOfDay(for: max(start, end - 1))
+        return Slot(start: calendar.startOfDay(for: start),
+                    end: calendar.startOfDay(for: calendar.date(byAdding: .day, value: 1, to: last) ?? end), isAllDay: true)
+    }
+
+    /// On its first day, at the hours of another, or else an hour in the morning.
+    func timed(like other: Slot?, in calendar: Calendar) -> Slot {
+        let clock = other.map { calendar.dateComponents([.hour, .minute], from: $0.start) }
+        let start = calendar.date(bySettingHour: clock?.hour ?? 9, minute: clock?.minute ?? 0, second: 0, of: start) ?? start
+        return Slot(start: start, end: start + (other.map { $0.end.timeIntervalSince($0.start) } ?? 3600))
+    }
 }
 
 /// An event to be written to a calendar.

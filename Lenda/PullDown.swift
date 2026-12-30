@@ -6,6 +6,7 @@ import SwiftUI
 final class PullDown: NSObject {
     fileprivate(set) var distance: CGFloat = 0
     @ObservationIgnored fileprivate var close: () -> Void = {}
+    @ObservationIgnored private var isClosing = false
     @ObservationIgnored private var last: CGFloat = 0
     @ObservationIgnored private var height: CGFloat = 0
 
@@ -31,11 +32,19 @@ final class PullDown: NSObject {
                 page.contentOffset.y = top    // nothing to scroll to
             }
         default:
-            if finger.state == .ended, Self.isAway(distance: distance, speed: finger.velocity(in: nil).y, height: height) {
-                close()
-            } else {
-                withAnimation(.snappy(duration: 0.25)) { distance = 0 }
-            }
+            letGo(speed: finger.state == .ended ? finger.velocity(in: nil).y : -.infinity, height: height)
+        }
+    }
+
+    func drag(to distance: CGFloat) { self.distance = max(0, distance) }
+
+    func letGo(speed: CGFloat, height: CGFloat) {
+        guard distance > 0, !isClosing else { return }
+        let isAway = Self.isAway(distance: distance, speed: speed, height: height)
+        if !isAway { withAnimation(.snappy(duration: 0.25)) { distance = 0 } }
+        if isAway {
+            isClosing = true
+            close()
         }
     }
 }

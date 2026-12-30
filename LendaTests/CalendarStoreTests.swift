@@ -354,4 +354,14 @@ final class CalendarStoreTests: XCTestCase {
         XCTAssertNotNil(store.lastAdded)
         XCTAssertEqual(source.events.count, 1)
     }
+
+    func test_wholeDay_takenBack_hasItsHoursAgain() {
+        let calendar = TestDate.calendar
+        let slot = Slot(start: TestDate.date(hour: 14), end: TestDate.date(hour: 16, minute: 30))
+        let whole = slot.wholeDays(in: calendar)
+        XCTAssertEqual(whole, Slot(start: TestDate.date(), end: TestDate.date(day: 11), isAllDay: true))
+        XCTAssertEqual(whole.timed(like: slot, in: calendar), slot)
+        XCTAssertEqual(whole.timed(like: nil, in: calendar), Slot(start: TestDate.date(hour: 9), end: TestDate.date(hour: 10)))
+        XCTAssertEqual(Slot(start: TestDate.date(), end: TestDate.date()).wholeDays(in: calendar), whole, "even without a length")
+    }
 }
