@@ -277,7 +277,7 @@ struct FeaturedDay: View {
                 Button { press?() } label: { heading(now) }
                     .buttonStyle(.plain)
                     .allowsHitTesting(press != nil)
-                    .dayLabel(day, today: today, knowledge: knowledge, status: isToday ? upNext(now).map { "\($0.when), \($0.event.title)" } ?? freeUntil.map { "Free \($0)" } : nil,
+                    .dayLabel(day, today: today, knowledge: knowledge, status: isToday ? upNext(now).map { "\($0.when), \($0.event.title)" } ?? freeUntil.map { String(localized: "Free \($0)") } : nil,
                               hint: press == nil ? nil : lead < 1 ? "Brings the day to the top" : "Says the day in words")
                 if !day.allDayEvents.isEmpty {
                     WholeDayBadges(events: day.allDayEvents, size: .featured) { _ in day.date < today }
@@ -456,7 +456,7 @@ private extension View {
             .accessibilityAddTraits(hint == nil ? .isHeader : [.isHeader, .isButton])
             .accessibilityRemoveTraits(hint == nil ? .isButton : [])
             .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
-            .accessibilityValue([day.date == today ? "Today" : nil, status, day.events.isEmpty ? knowledge.spoken : nil]
+            .accessibilityValue([day.date == today ? String(localized: "Today") : nil, status, day.events.isEmpty ? knowledge.spoken : nil]
                 .compactMap { $0 }.joined(separator: ", "))
             .accessibilityHint(hint ?? "")
     }

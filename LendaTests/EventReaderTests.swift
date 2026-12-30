@@ -14,12 +14,19 @@ final class EventReaderTests: XCTestCase {
         func text(_ slot: Slot) -> String {
             let c = TestDate.calendar
             let d = c.dateComponents([.month, .day, .hour, .minute], from: slot.start)
-            let e = c.dateComponents([.hour, .minute], from: slot.end)
+            let e = c.dateComponents([.month, .day, .hour, .minute], from: slot.end)
             let day = "\(d.day!)/\(d.month!)"
             if slot.isAllDay { return "\(day)+\(c.dateComponents([.day], from: slot.start, to: slot.end).day!)" }
-            return String(format: "%@ %02d:%02d-%02d:%02d", day, d.hour!, d.minute!, e.hour!, e.minute!)
+            let last = slot.end.timeIntervalSince(slot.start) > 86_400 ? "\(e.day!)/\(e.month!) " : ""
+            return String(format: "%@ %02d:%02d-%@%02d:%02d", day, d.hour!, d.minute!, last, e.hour!, e.minute!)
         }
         return ([text(r.slot)] + r.alternatives.map { "?" + text($0) } + [r.title]).joined(separator: " ")
+    }
+
+    func test_hoursOfSeveralDays_areOnEachOfThem() {
+        let work = read("Work Monday to Friday from 9am to 5pm")
+        XCTAssertEqual(work.slot.end, TestDate.date(year: 2026, month: 12, day: 28, hour: 17, minute: 0))
+        XCTAssertEqual(work.repeats, Repeats(.day, until: TestDate.date(year: 2027, month: 1, day: 1)))
     }
 
     func test_lines() {
@@ -78,6 +85,12 @@ final class EventReaderTests: XCTestCase {
             ("Holiday 5-8 January", "5/1+4 Holiday"),
             ("Conference 27-30 December", "27/12+4 Conference"),
             ("Holiday 28 to 3 January", "28/12+7 Holiday"),
+            ("Holiday from 28 December to 3 January", "28/12+7 Holiday"),
+            ("Add 1/2 to 3/4 cup sugar", "30/12+1 Add 1/2 to 3/4 cup sugar"),
+            ("Flight from 5 January to 7 January at 14:00", "5/1 14:00-7/1 15:00 Flight"),
+            ("Shop open until 18:00", "30/12+1 Shop open until 18:00"),
+            ("Flight tomorrow at 2 in the morning", "29/12 02:00-03:00 Flight"),
+            ("Holiday 30 Jan - 2nd of February", "30/1+4 Holiday"),
             ("Dentist 5 January 2-3", "5/1 14:00-15:00 Dentist"),
             ("Party 7pm to 12 tomorrow", "29/12 19:00-00:00 Party"),
             ("Party tonight from 8 to 12", "28/12 20:00-00:00 Party"),

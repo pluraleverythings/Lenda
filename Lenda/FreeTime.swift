@@ -58,7 +58,7 @@ struct FreeTime: Equatable {
         guard let next else { return String(localized: "for two weeks") }
         let days = calendar.dateComponents([.day], from: today.date, to: calendar.startOfDay(for: next)).day ?? 0
         let day = days == 1 ? String(localized: "tomorrow")
-            : next.formatted(days < 7 ? .dateTime.weekday(.abbreviated) : .dateTime.day().month(.abbreviated))
+            : next.formatted(days < 7 ? .dateTime.weekday(.abbreviated) : .dateTime.weekday(.abbreviated).day().month(.abbreviated))
         return String(localized: "until \(day), \(next.formatted(.clockTime))")
     }
 }

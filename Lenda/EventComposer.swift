@@ -330,7 +330,7 @@ struct EventComposer: View {
     private var note: String? {
         if draft.calendar == nil { return String(localized: "There is no calendar that events can be added to.") }
         if draft.reading.mentionsRepeat, !draft.isCopy, draft.repeats == nil { return String(localized: "Adds this one time. Choose above how often it repeats.") }
-        if draft.repeats != nil, draft.repeats?.until == nil, draft.title.range(of: #"\b(until|till)\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
+        if draft.repeats != nil, draft.repeats?.until == nil, draft.title.range(of: #"\b(until|till\#(draft.reader.wording.map { "|" + $0.until } ?? ""))\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
             return String(localized: "Repeats for ever. Choose above when it ends.")
         }
         if draft.slot.end <= store.now() { return String(localized: "This is in the past.") }

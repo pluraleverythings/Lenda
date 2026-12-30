@@ -58,17 +58,15 @@ final class VoiceInput: ObservableObject {
         var errorDescription: String? {
             switch self {
             case .microphone: String(localized: "Allow the microphone for Lancetta in Settings to speak events.")
-            case .language: String(localized: "This phone can't listen in English yet. You can type instead.")
+            case .language: String(localized: "This phone can't listen in your language yet. You can type instead.")
             }
         }
     }
 
     @available(iOS 26.0, *)
     private func listen() async throws {
-        // ponytail: English only, like the reader.
-        let here = Locale.current
-        let english = here.language.languageCode == .english ? here : Locale(identifier: "en_GB")
-        guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: english) else { throw Problem.language }
+        // The language the app is shown in, which is the one the line is read in.
+        guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: .current) else { throw Problem.language }
         guard await SoundSource.mayListen() else { throw Problem.microphone }
         let transcriber = DictationTranscriber(locale: locale, preset: .progressiveShortDictation)
         // The first time, the system may have to fetch the language.

@@ -351,7 +351,7 @@ struct AgendaView: View {
         .buttonStyle(CapStyle(half: .left))
         .disabled(isOnToday && !(showsWeek && showsWeekList))    // a week's list may have been scrolled away
         .accessibilityLabel("Today")
-        .accessibilityValue(store.today.formatted(date: .complete, time: .omitted) + (isOnToday ? ", showing" : ""))
+        .accessibilityValue([store.today.formatted(date: .complete, time: .omitted), isOnToday ? String(localized: "showing") : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityShowsLargeContentViewer { Text("Today") }
     }
 
@@ -559,7 +559,7 @@ struct AgendaView: View {
 
     private var weekendText: String {
         if weekendIsOut { return String(localized: "Weekend shown") }
-        return hiddenCount > 0 ? String(localized: "Weekend hidden, with \(hiddenCount) \(hiddenCount == 1 ? "event" : "events")")
+        return hiddenCount > 0 ? String(localized: "Weekend hidden, with \(hiddenCount) events")
             : String(localized: "Weekend hidden")
     }
 
@@ -782,7 +782,7 @@ private struct CalendarKey: View {
                 BarKey(title: Text(quick.title), lamp: isShown ? quick.color : nil, count: others, hasMore: true).dips(isNudged)
             } primaryAction: { store.toggle(quick) }
                 .accessibilityLabel("\(quick.title) calendar")
-                .accessibilityValue((isShown ? "Shown" : "Hidden") + (others > 0 ? ", \(others) more hidden" : ""))
+                .accessibilityValue([isShown ? String(localized: "Shown") : String(localized: "Hidden"), others > 0 ? String(localized: "\(others) more hidden") : nil].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityHint("Shows or hides it. Hold for all calendars.")
                 .menuActionDismissBehavior(.disabled)
         }

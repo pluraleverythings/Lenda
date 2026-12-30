@@ -1,0 +1,38 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Tell me about my day in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Tell me about my day in ${applicationName}",
+              "Tell me about my day with ${applicationName}",
+              "Ask ${applicationName} about my day",
+              "How is my day in ${applicationName}",
+              "What's on today in ${applicationName}",
+              "${applicationName}, tell me about my day"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "needs_review",
+            "values" : [
+              "Raccontami la mia giornata in ${applicationName}",
+              "Raccontami la mia giornata con ${applicationName}",
+              "Parlami della mia giornata in ${applicationName}",
+              "Chiedi a ${applicationName} della mia giornata",
+              "Com’è la mia giornata in ${applicationName}",
+              "Cosa c’è oggi in ${applicationName}",
+              "${applicationName}, raccontami la mia giornata"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

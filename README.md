@@ -94,6 +94,7 @@ beside them, with the year in the corner.
   what is coming first, then the past, a repeating event once. It goes from a year back to two years ahead. Tap one to go to its day.
 - **Settings**, behind the gear, has five colour schemes: Paper, Rose, Sky, Sage and Mono. Each is
   light or dark, like the phone unless you choose one.
+- **In English and Italian**, whichever your iPhone uses, down to the line you write or say: "Cena con Ana venerdì alle 8".
 
 ## Look & feel
 
@@ -137,7 +138,10 @@ Lenda/
   Panel.swift                  What that is made of: the panel, its pickers and calendars
   PullDown.swift               Pulling a panel down and away from anywhere on it
   EventDraft.swift             The event being written, from the line, the pickers and the model
-  EventReader.swift            Fixed rules that read a day and time out of a line (English)
+  EventReader.swift            Fixed rules that read a day and time out of a line in English
+  Wording.swift                Puts a line in another language into the words that reader knows
+  WordingItalian.swift         The Italian ones
+  *.xcstrings                  The texts of the app, its permissions and its Siri phrases, by language
   EventHints.swift             What Apple's on-device model adds to that
   VoiceInput.swift             Speech to text on the phone (iOS 26 and later)
   DayDial.swift                A day as an upright scale
@@ -164,6 +168,13 @@ Lenda/
 `CalendarSource` keeps EventKit out of the rest of the app and lets the tests drive
 `CalendarStore` with a fake. The store asks for eight weeks at a time, which also stays
 clear of EventKit's four-year limit on a single query.
+
+## Another language
+
+1. Add it in Xcode under Project > Info > Localizations, and translate the three `.xcstrings` catalogs.
+2. Write its words for days, times and repeats like `WordingItalian.swift`, add them to `Wording.all`, and its lines to
+   `WordingTests`. Until then an event's line is read in English.
+3. Run `python3 scripts/check-translations.py`, which names every text without a translation. CI does too.
 
 ## Build, run, test
 

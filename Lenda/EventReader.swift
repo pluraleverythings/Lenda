@@ -19,7 +19,7 @@ struct Reading: Equatable {
 
 /// Reads dates and times out of a line with fixed rules, so that the same words always
 /// mean the same thing. What it can't read stays in the title, where it can be seen.
-// ponytail: English only; another language needs its own words here.
+/// Knows English; `Wording` puts other languages into it.
 struct EventReader {
     var now: Date
     /// The day meant when the line names none.
@@ -28,11 +28,22 @@ struct EventReader {
     /// Whether 5/1 is the fifth of January.
     var dayFirst = DateFormatter.dateFormat(fromTemplate: "dM", options: 0, locale: .current)?.hasPrefix("d") ?? true
 
+    /// The language it is written in, if not English.
+    var wording = Wording.current
+
     func read(_ line: String) -> Reading {
+        guard let wording else { return readPlain(line) }
+        let plain = wording.plain(line)
+        var reading = readPlain(plain.text)
+        reading.title = plain.title(reading.title)
+        return reading
+    }
+
+    private func readPlain(_ line: String) -> Reading {
         var line = Line(line)
         var reading = Reading(title: "", slot: Slot(start: day, end: day))
-        let evening = line.has("dinner|supper|drinks|party|cinema|concert|theatre|theater|evening|tonight|night")
-        let morning = line.has("breakfast|morning|standup|stand-up|school")
+        let evening = line.has("dinner|supper|drinks|party|cinema|concert|theatre|theater|evening|tonight|night" + (wording.map { "|" + $0.evening } ?? ""))
+        let morning = line.has("breakfast|morning|standup|stand-up|school" + (wording.map { "|" + $0.morning } ?? ""))
 
         // MARK: Alert
         // First, or its length would be taken for the event's.
@@ -156,6 +167,7 @@ struct EventReader {
         // Before times, or "from 5 to 8 February" would be hours.
         var day: Date?, isRange = true
         let suffix = "(?:st|nd|rd|th)?"
+        let single = #"(?:\#(Self.dayNames)|today|tomorrow|(?:the\s+)?\d{1,2}\#(suffix)\s+(?:of\s+)?(?:\#(Self.monthNames))(?:,?\s+\d{4})?|\d{1,2}/\d{1,2}(?:/(?:\d{4}|\d{2}))?)"#
         func take(_ pattern: String, _ order: (first: Int, last: Int, month: Int)) -> (Date, Date)? {
             line.take(pattern, if: { self.span($0[order.first], $0[order.last], month: $0[order.month], year: $0[4]) != nil })
                 .flatMap { span($0[order.first], $0[order.last], month: $0[order.month], year: $0[4]) }
@@ -168,6 +180,13 @@ struct EventReader {
             let start = wait(for: m[1]) ?? (m[1]?.lowercased() == "tomorrow" ? 1 : 0)
             day = ahead(start)
             days = (last - start + 7) % 7 + 1
+        } else if let m = line.take(#"(?:(from|on)\s+)?(\#(single))\s*(?:-|–|to|until|till)\s*(\#(single))"#, if: { m in
+            // "1/2 to 3/4 cup" is no date.
+            (m[1] != nil || !"\(m[2] ?? "")\(m[3] ?? "")".contains("/")) && self.span(from: m[2], to: m[3]) != nil
+        }),
+                  let (first, last) = span(from: m[2], to: m[3]) {
+            day = first
+            days = (calendar.dateComponents([.day], from: first, to: last).day ?? 0) + 1
         } else {
             isRange = false
             func iso(_ m: [String?]) -> Date? {
@@ -181,6 +200,8 @@ struct EventReader {
         let clock = #"(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?|(noon|midday|midnight)"#
         // A number before a name is an address: "at 12 High Street".
         let notAddress = #"(?!\s+(?!(?:\#(Self.dayNames)|\#(Self.dayShorts)|\#(Self.monthNames)|Today|Tomorrow|Tonight|For|With|In|On)\b)(?-i:[A-Z][a-z]))"#
+        // "Open until 18:00" doesn't say when it starts, so that stays in the title.
+        let notEnd = "(?<!until |till )"
         var from: Clock?, to: Clock?
         let through = #"\s*(?:-|–|to|until|till)\s*"#
         let nearDay = #"(?:\#(Self.dayNames)|today|tomorrow|tonight)"#
@@ -208,11 +229,11 @@ struct EventReader {
             from = Clock(m[1] ?? m[4], m[2], m[3] ?? m[5], m[6])
         } else if let m = line.take(#"(?:at|@|from|by)\s+(\d{1,2})(?![\d:./]*\d|\s*(?:%|st\b|nd\b|rd\b|th\b|\#(Self.monthNames)))\#(notAddress)"#) {
             from = Clock(m[1], nil, nil, nil)
-        } else if let m = line.take(#"(?<![\d/.:£$€])(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)"#) {
+        } else if let m = line.take(#"\#(notEnd)(?<![\d/.:£$€])(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)"#) {
             from = Clock(m[1], m[2], m[3], nil)
-        } else if let m = line.take(#"(?<![\d/.:£$€])(\d{1,2}):(\d{2})(?![\d:])"#) {
+        } else if let m = line.take(#"\#(notEnd)(?<![\d/.:£$€])(\d{1,2}):(\d{2})(?![\d:])"#) {
             from = Clock(m[1], m[2], nil, nil)
-        } else if let m = line.take("(noon|midday|midnight)") {
+        } else if let m = line.take("\(notEnd)(noon|midday|midnight)") {
             from = Clock(nil, nil, nil, m[1])
         }
         if from != nil, to == nil, let m = line.take(#"(?:until|till)\s+(?:\#(clock))"#) {
@@ -256,7 +277,7 @@ struct EventReader {
             day = day ?? today
         } else if line.take(#"(?:for\s+)?tonight"#) != nil {
             day = day ?? today
-            part = "evening"
+            part = "night"
         } else if let m = line.take(#"in\s+(an?|\d+)\s+(days?|weeks?)"#) {
             day = day ?? ahead(Int(Self.amount(m[1])) * (m[2]?.first == "w" ? 7 : 1))
         } else if let m = line.take(#"(?<!good |black |easter |at |tgi )(?:(?:by|for|from)\s+)?(?:(on|next|this|every|each|by|from)\s+)?(\#(Self.dayNames))s?"#)
@@ -297,9 +318,20 @@ struct EventReader {
             reading.repeats?.until = repeats.until ?? calendar.date(byAdding: .day, value: days - 1, to: day ?? chosen)
             days = 1
         }
+        // "Monday to Friday from 9 to 5" is on each of them.
+        if days > 1, isRange, to != nil, reading.repeats == nil {
+            reading.repeats = Repeats(.day, until: calendar.date(byAdding: .day, value: days - 1, to: chosen))
+            days = 1
+        }
 
         // MARK: Together
         func slot(_ day: Date, _ from: Clock, _ to: Clock?) -> Slot {
+            var slot = oneDay(day, from, to)
+            // "From 5 to 7 January at 9" goes on to the last day.
+            slot.end = calendar.date(byAdding: .day, value: days - 1, to: slot.end) ?? slot.end
+            return slot
+        }
+        func oneDay(_ day: Date, _ from: Clock, _ to: Clock?) -> Slot {
             let start = time(from, on: day)
             guard var to else { return Slot(start: start, end: start + (length ?? 3600)) }
             if to.isBareTwelve, from.hour >= 12 { to.hour = 24 }
@@ -315,17 +347,27 @@ struct EventReader {
             var others: [Slot] = []
             // Twelve at night is the midnight after it.
             if from.hour == 12, part == "evening" || part == "night" { from.hour = 24 }
+            // So are the small hours, unless they have begun.
+            let isLateNow = calendar.isDate(chosen, inSameDayAs: now) && calendar.component(.hour, from: now) < 5
+            if part == "night", from.isOpen, from.hour < 5 {
+                // Its days would be others.
+                if reading.repeats == nil { others.append(slot(chosen, from.later, to)) }
+                if !isLateNow { from.hour += 24 }
+                from.isOpen = false
+            }
             if from.isOpen {
                 // Five to eleven could be either half of the day.
                 let isLate = part.map { $0 != "morning" } ?? (evening || (!morning && from.hour < 8))
                 var other = from
-                if isLate || from.hour < 5 { from = from.later } else { other = from.later }
+                if isLate || (part != "morning" && from.hour < 5) { from = from.later } else { other = from.later }
                 // At ten in the morning, "at 9" today is tonight, unless there are more days to come.
                 if part == nil, reading.repeats == nil, calendar.isDate(chosen, inSameDayAs: now), time(from, on: chosen) < now, time(other, on: chosen) > now {
                     swap(&from, &other)
                 }
                 if part == nil, (5...11).contains(min(from.hour, other.hour)), other != from { others.append(slot(chosen, other, to)) }
             }
+            // "Every Friday and Saturday night at 1" is on Saturdays and Sundays.
+            if from.hour >= 24, let days = reading.repeats?.days { reading.repeats?.days = Set(days.map { $0 % 7 + 1 }) }
             reading.slot = slot(chosen, from, to)
             if let otherDay { others.append(slot(otherDay, from, to)) }
             if reading.slot.start < now, calendar.isDate(chosen, inSameDayAs: now) {
@@ -370,10 +412,8 @@ struct EventReader {
         for count in stride(from: 5, through: 1, by: -1) {
             var last: Date?
             if line.take(#"\#(until)\s+(\S+(?:\s+(?!until\b|till\b)\S+){\#(count - 1)})"#, if: { words in
-                let end = read(words[1] ?? "")
-                guard end.saysDay, !end.saysTime, end.title.isEmpty, end.repeats == nil, end.slot == wholeDays(end.slot.start, 1) else { return false }
-                last = calendar.startOfDay(for: end.slot.start)
-                return true
+                last = onlyDay(words[1])
+                return last != nil
             }) != nil { return last }
         }
         return nil
@@ -405,6 +445,22 @@ struct EventReader {
         guard let start = calendar.date(from: DateComponents(year: parts.year, month: parts.month, day: first)),
               calendar.component(.day, from: start) == first else { return nil }
         return (calendar.startOfDay(for: start), end)
+    }
+
+    /// "28 December to 3 January", or "tomorrow to 5/1", each a day by itself.
+    private func span(from first: String?, to last: String?) -> (Date, Date)? {
+        guard let first = onlyDay(first), let last = onlyDay(last) else { return nil }
+        func moved(_ years: Int) -> Date { calendar.date(byAdding: .year, value: years, to: first) ?? first }
+        // Begun last year, or the year was only said at the end.
+        let years = first > last ? -1 : (0...8).last { moved($0) <= last } ?? 0
+        return moved(years) <= last ? (moved(years), last) : nil
+    }
+
+    /// The day, of words that say one and nothing more.
+    private func onlyDay(_ words: String?) -> Date? {
+        let day = readPlain(words ?? "")
+        guard day.saysDay, !day.saysTime, day.title.isEmpty, day.repeats == nil, day.slot == wholeDays(day.slot.start, 1) else { return nil }
+        return calendar.startOfDay(for: day.slot.start)
     }
 
     private func numericDate(_ m: [String?]) -> Date? {
@@ -522,12 +578,12 @@ private struct Line {
     }
 
     func has(_ words: String) -> Bool {
-        Self.regex(#"\b(?:\#(words))\b"#)?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+        EventReader.regex(#"\b(?:\#(words))\b"#)?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
     /// Takes the first match out, and returns it with its groups.
     mutating func take(_ pattern: String, if isValid: ([String?]) -> Bool = { _ in true }) -> [String?]? {
-        guard let regex = Self.regex(#"(?<!\w)(?:\#(pattern))(?![\w'’])"#) else { return nil }
+        guard let regex = EventReader.regex(#"(?<!\w)(?:\#(pattern))(?![\w'’])"#) else { return nil }
         for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             let groups = (0..<match.numberOfRanges).map { Range(match.range(at: $0), in: text).map { String(text[$0]) } }
             guard isValid(groups), let range = Range(match.range, in: text) else { continue }
@@ -552,14 +608,16 @@ private struct Line {
     }
 
     private mutating func replace(_ pattern: String, _ replacement: String) {
-        guard let regex = Self.regex(pattern) else { return }
+        guard let regex = EventReader.regex(pattern) else { return }
         text = regex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: replacement)
     }
+}
 
+extension EventReader {
     /// Kept, because making them takes far longer than using them, and a line is read with every letter.
     private static let made = NSCache<NSString, NSRegularExpression>()
 
-    private static func regex(_ pattern: String) -> NSRegularExpression? {
+    static func regex(_ pattern: String) -> NSRegularExpression? {
         if let regex = made.object(forKey: pattern as NSString) { return regex }
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else {
             assertionFailure("Bad pattern: \(pattern)")

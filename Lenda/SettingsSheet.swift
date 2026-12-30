@@ -61,9 +61,13 @@ struct SettingsSheet: View {
                     Text("“Tell me about my day in Lancetta.”").font(DR.type(.body)).foregroundStyle(DR.ink)
                 }
                 HStack(spacing: 24) {
-                    ForEach([("Privacy policy", "privacy.md"), ("Support", "support.md")], id: \.1) { name, page in
+                    // iOS only offers the choice to someone who uses more than one.
+                    if Locale.preferredLanguages.count > 1, let url = URL(string: UIApplication.openSettingsURLString) {
+                        Button { openURL(url) } label: { Text("Language").frame(minHeight: 44).contentShape(Rectangle()) }
+                    }
+                    ForEach([(Text("Privacy policy"), "privacy.md"), (Text("Support"), "support.md")], id: \.1) { name, page in
                         Link(destination: Self.pages.appending(path: page)) {
-                            Text(name).frame(minHeight: 44).contentShape(Rectangle())
+                            name.frame(minHeight: 44).contentShape(Rectangle())
                         }
                     }
                 }

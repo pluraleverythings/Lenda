@@ -103,7 +103,7 @@ final class EventDraft: ObservableObject {
 
     var title: String {
         if isCopy, let copied { return copied.title }
-        let rest = location.flatMap { Self.title(fullTitle, without: $0) } ?? fullTitle
+        let rest = location.flatMap { title(fullTitle, without: $0) } ?? fullTitle
         return rest.isEmpty ? String(localized: "New event") : rest
     }
 
@@ -118,7 +118,7 @@ final class EventDraft: ObservableObject {
     }
 
     /// Only once it has moved out of the title.
-    var place: String? { location.flatMap { Self.title(fullTitle, without: $0) == nil ? nil : $0 } ?? copied?.location }
+    var place: String? { location.flatMap { title(fullTitle, without: $0) == nil ? nil : $0 } ?? copied?.location }
 
     private func lineChanged() {
         reader.now = clock()
@@ -130,8 +130,8 @@ final class EventDraft: ObservableObject {
     }
 
     /// Nil when the title doesn't end in "at" that place.
-    private static func title(_ title: String, without place: String) -> String? {
-        title.range(of: #"\s+(?:at|in|@)\s+\#(NSRegularExpression.escapedPattern(for: place))$"#,
+    private func title(_ title: String, without place: String) -> String? {
+        title.range(of: #"\s+(?:(?:at|in|@)\s+\#(reader.wording.map { "|" + $0.toPlace } ?? ""))\#(NSRegularExpression.escapedPattern(for: place))$"#,
                     options: [.regularExpression, .caseInsensitive]).map { title.replacingCharacters(in: $0, with: "") }
     }
 

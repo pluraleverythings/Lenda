@@ -53,6 +53,9 @@ jobs:
             echo "destination=platform=iOS Simulator,id=$FALLBACK_ID" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Check translations
+        run: python3 scripts/check-translations.py
+
       - name: Build for testing
         run: |
           set -o pipefail

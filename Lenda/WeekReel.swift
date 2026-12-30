@@ -241,8 +241,8 @@ private struct WeekPage: View {
         return Color.clear.accessibilityElement()
             .accessibilityAddTraits([.isHeader, .isButton])
             .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
-            .accessibilityValue([day.date == store.today ? "Today" : nil, day.events.isEmpty ? store.knowledge.spoken : nil,
-                                 running.isEmpty ? nil : "Continuing: \(running)"]
+            .accessibilityValue([day.date == store.today ? String(localized: "Today") : nil, day.events.isEmpty ? store.knowledge.spoken : nil,
+                                 running.isEmpty ? nil : String(localized: "Continuing: \(running)")]
                 .compactMap { $0 }.joined(separator: ", "))
             .accessibilityHint("Opens the day")
             .accessibilityAction { open(day) }
@@ -660,8 +660,8 @@ private struct WrittenDay: View {
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits([.isHeader, .isButton])
             .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
-            .accessibilityValue([isToday ? "Today" : nil, day.events.isEmpty ? knowledge.spoken : nil,
-                                 running.isEmpty ? nil : "Continuing: \(running)"]
+            .accessibilityValue([isToday ? String(localized: "Today") : nil, day.events.isEmpty ? knowledge.spoken : nil,
+                                 running.isEmpty ? nil : String(localized: "Continuing: \(running)")]
                 .compactMap { $0 }.joined(separator: ", "))
             .accessibilityHint("Opens the day")
 

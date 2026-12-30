@@ -49,7 +49,7 @@ final class EventKitCalendarSource: CalendarSource {
             let answer = ek.attendees?.first(where: \.isCurrentUser)?.participantStatus
             return SourceEvent(
                 id: Self.id(of: ek),
-                title: ek.title.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 } ?? "(No title)",
+                title: ek.title.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 } ?? String(localized: "(No title)"),
                 start: ek.startDate,
                 end: ek.endDate,
                 isAllDay: ek.isAllDay,
@@ -111,7 +111,7 @@ final class EventKitCalendarSource: CalendarSource {
             store.fetchReminders(matching: predicate) { reminders in
                 done.resume(returning: reminders?.compactMap { reminder in
                     guard let due = reminder.dueDateComponents, let list = reminder.calendar else { return nil }
-                    return Due(id: reminder.calendarItemIdentifier, title: reminder.title.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 } ?? "(No title)", when: due, list: EventCalendar(list))
+                    return Due(id: reminder.calendarItemIdentifier, title: reminder.title.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 } ?? String(localized: "(No title)"), when: due, list: EventCalendar(list))
                 })
             }
         }

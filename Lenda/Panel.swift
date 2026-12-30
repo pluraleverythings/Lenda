@@ -190,7 +190,7 @@ struct CalendarMenu: View {
             .frame(minHeight: 44).contentShape(Rectangle())
         }
         .accessibilityLabel("Calendar")
-        .accessibilityValue(choice?.title ?? "None")
+        .accessibilityValue(choice?.title ?? String(localized: "No calendar"))
     }
 }
 
