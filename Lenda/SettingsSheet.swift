@@ -4,6 +4,7 @@ struct SettingsSheet: View {
     @ObservedObject var store: CalendarStore
     /// They were asked for, and iOS or the person said no.
     @State private var isRefused = false
+    @State private var height: CGFloat = 560
     @Environment(\.openURL) private var openURL
     @AppStorage(Palette.key) private var palette = Palette.paper
     @AppStorage(Appearance.key) private var appearance = Appearance.system
@@ -40,6 +41,20 @@ struct SettingsSheet: View {
                     }
                     .pickerStyle(.segmented)
                 }
+                // iOS only offers the choice to someone who uses more than one.
+                if Locale.preferredLanguages.count > 1, let url = URL(string: UIApplication.openSettingsURLString) {
+                    Button { openURL(url) } label: {
+                        HStack(spacing: 8) {
+                            Text("Language").foregroundStyle(DR.ink)
+                            Spacer()
+                            Text(Locale.current.language.languageCode.flatMap { Locale.current.localizedString(forLanguageCode: $0.identifier) }?.localizedCapitalized ?? "")
+                                .foregroundStyle(DR.inkSecondary)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(DR.accentInk)
+                                .accessibilityHidden(true)
+                        }
+                        .font(DR.type(.body)).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Toggle(isOn: Binding { store.showsReminders } set: { isOn in Task { isRefused = await !store.showReminders(isOn) } }) {
                         Text("Reminders on their days").font(DR.type(.body)).foregroundStyle(DR.ink)
@@ -61,10 +76,6 @@ struct SettingsSheet: View {
                     Text("“Tell me about my day in Lancetta.”").font(DR.type(.body)).foregroundStyle(DR.ink)
                 }
                 HStack(spacing: 24) {
-                    // iOS only offers the choice to someone who uses more than one.
-                    if Locale.preferredLanguages.count > 1, let url = URL(string: UIApplication.openSettingsURLString) {
-                        Button { openURL(url) } label: { Text("Language").frame(minHeight: 44).contentShape(Rectangle()) }
-                    }
                     ForEach([(Text("Privacy policy"), "privacy.md"), (Text("Support"), "support.md")], id: \.1) { name, page in
                         Link(destination: Self.pages.appending(path: page)) {
                             name.frame(minHeight: 44).contentShape(Rectangle())
@@ -75,12 +86,16 @@ struct SettingsSheet: View {
             }
             .padding(.horizontal, DR.horizontalPadding)
             .padding(.vertical, 12)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
+        .scrollBounceBehavior(.basedOnSize)
         .buttonStyle(.plain)
-        .presentationDetents([.medium, .large])
+        // As tall as what is in it, or its round corners cut through the last line.
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
         .presentationBackground(DR.surface)
         // Undimmed, so that the page shows the colours as they are picked.
-        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        .presentationBackgroundInteraction(.enabled(upThrough: .height(height)))
         .sensoryFeedback(.selection, trigger: palette)
         .onDisappear { UIApplication.shared.wearIcon(palette) }
     }
