@@ -53,7 +53,9 @@ beside them, with the year in the corner.
 - **A key for calendars** beside the knob, with a lamp that is lit while the one it names is
   showing. Tap to show or hide it. Hold it for all of them; it then takes the name of the last
   one you switched.
-- **Scroll to change focus.** Days grow as they reach the top. Tap the month to pick a date.
+- **What doesn't show is pointed out.** That weeks go on below, and what holding + and the calendar key does, is said now
+  and then, until you've done it once or seen it three times. A swipe to the left in the week also gets the next week to look in.
+- **Scroll to change focus.** Days grow as they reach the top. Tap a day to bring it there. Tap the month to pick a date.
   The lamp beside the date on the knob is lit when you're on today.
 - **Times you can scan.** Hour large, minutes small, and no minutes on the hour. In a
   large day, each time is a badge edged in its calendar's colour. Back-to-back events have
@@ -104,6 +106,7 @@ Lenda/
   DayScroller.swift            Native scrolling, turned into a position in days
   Coast.swift                  How a thrown knob slows down
   Clicks.swift                 What the knob passes, felt
+  Nudge.swift                  What is pointed out, and how often
   FreeTime.swift               The gaps between events, and until when today is free
   DayTrack.swift               The arithmetic of that: distances, resting places, steps
   DayReel.swift                Lays out the days from that position, plain or large

@@ -12,16 +12,21 @@ struct WeekReel: View, Equatable {
     let homing: Int
     /// A day the list has to go to instead.
     let picked: Date?
+    /// Set while it shows that there is more below.
+    let nudged: Bool
     /// To another week.
     let turn: (Int) -> Void
     let open: (DayBucket) -> Void
     /// Back to the days.
     let leave: () -> Void
+    /// Swiped the way that has nothing.
+    let stray: () -> Void
 
     @Environment(\.isInSight) private var isInSight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     nonisolated static func == (old: Self, new: Self) -> Bool {
-        old.week == new.week && old.showsWeekend == new.showsWeekend && old.showsList == new.showsList && old.homing == new.homing && old.picked == new.picked
+        old.week == new.week && old.showsWeekend == new.showsWeekend && old.showsList == new.showsList && old.homing == new.homing && old.picked == new.picked && old.nudged == new.nudged
     }
 
     var body: some View {
@@ -43,6 +48,16 @@ struct WeekReel: View, Equatable {
                 }
                 .scrollTargetLayout()
                 .background { SwipeReader(edge: .trailing, action: leave) }
+                .background { SwipeReader(edge: .leading, action: stray) }
+                // Up a little and back, so that the next week looks in.
+                .keyframeAnimator(initialValue: 0.0, trigger: nudged && !reduceMotion) { weeks, lift in
+                    weeks.offset(y: -lift)
+                } keyframes: { _ in
+                    let lift = nudged && !reduceMotion ? 110.0 : 0
+                    CubicKeyframe(lift, duration: 0.35)
+                    LinearKeyframe(lift, duration: 0.35)
+                    SpringKeyframe(0, duration: 0.6, spring: .bouncy)
+                }
             }
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: Binding { week } set: { if let next = $0, next != week { turn(next) } })

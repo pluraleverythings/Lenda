@@ -34,6 +34,12 @@ struct AgendaView: View {
     /// The day of what was picked there, until the week's list has gone to it.
     @State private var picked: Date?
     @Namespace private var headerSpace
+    /// What is being pointed out.
+    @State private var nudge: Nudge?
+    /// Counts the times a week was swiped the wrong way.
+    @State private var strayed = 0
+    /// How many of those have been answered.
+    @State private var answered = 0
 
     init(store: CalendarStore) {
         self.store = store
@@ -63,12 +69,14 @@ struct AgendaView: View {
                     .shown(!showsWeek, from: .leading)
                     .shown(search == nil)
                 if let week = showsWeek || daysAreOut ? topWeek : restingWeek {
-                    WeekReel(store: store, week: week, showsWeekend: weekendIsOut, showsList: showsWeekList, homing: homing, picked: picked, turn: { week in
+                    WeekReel(store: store, week: week, showsWeekend: weekendIsOut, showsList: showsWeekList, homing: homing, picked: picked, nudged: nudge == .week, turn: { week in
+                        Nudge.week.learnt()
+                        if nudge == .week { nudge = nil }
                         reel.move(to: Double(store.mainDay(inWeek: week, showsWeekend: weekendIsOut)))
                     }, open: { day in
                         reel.move(to: Double(store.dayIndex(for: day.date)))
                         showsWeek = false
-                    }, leave: { showsWeek = false })
+                    }, leave: { showsWeek = false }, stray: { strayed += 1 })
                     .equatable()    // or it is worked out again for every step of a scroll
                     .environment(\.isInSight, weekIsInSight)
                     .environmentObject(store)
@@ -104,6 +112,7 @@ struct AgendaView: View {
             }
         }
         .overlay { addBar.frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard) }    // fills it, or the keyboard still lifts it
+        .task(id: NudgeTime(isQuiet: isQuiet, showsWeek: showsWeek, strayed: strayed)) { await point() }
         .overlay { knob }    // enlarged, it lies over the keys
         .overlay(alignment: .bottom) {
             if let draft {
@@ -144,6 +153,29 @@ struct AgendaView: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: reel.isZoomed) { _, isZoomed in isZoomed }
     }
 
+    // MARK: - Pointing out
+
+    private struct NudgeTime: Equatable { let isQuiet, showsWeek: Bool; let strayed: Int }
+
+    /// With nothing going on that words would get in the way of.
+    private var isQuiet: Bool {
+        draft == nil && search == nil && store.lastAdded == nil && store.opened == nil && !reel.isZoomed && !showsSettings && !pickingDate && scenePhase == .active
+    }
+
+    /// One thing each time the app comes to rest, or at once what a swipe the wrong way was after.
+    private func point() async {
+        let hasStrayed = strayed != answered
+        answered = strayed
+        nudge = nil
+        guard isQuiet, !UIAccessibility.isVoiceOverRunning else { return }
+        try? await Task.sleep(for: .seconds(hasStrayed ? 0.05 : 2))    // a moment, to start over if it was showing
+        guard !Task.isCancelled, let next = hasStrayed ? .week : Nudge.next(inWeek: showsWeek, speaks: VoiceInput.isSupported) else { return }
+        nudge = next
+        next.said()
+        try? await Task.sleep(for: .seconds(4))
+        if !Task.isCancelled { nudge = nil }
+    }
+
     // MARK: - Adding
 
     /// The year in the corner under the thumb. Its cap has the key to add with and today's date.
@@ -153,11 +185,17 @@ struct AgendaView: View {
                 ZStack {
                     KnobCap(isZoomed: reel.isZoomed)
                     todayKey
-                    AddKey(write: { compose() }, speak: { compose(speaking: true) }, finishSpeaking: {
+                    AddKey(isNudged: nudge == .add, write: { compose() }, speak: { Nudge.add.learnt(); compose(speaking: true) }, finishSpeaking: {
                         // Let go before it was listening: carry on until told to stop.
                         if draft?.voice.state == .listening { draft?.voice.stop() }
                     })
                 }
+                // Swiped, it is the knob that is meant, not a key on it.
+                .highPriorityGesture(DragGesture(minimumDistance: 24).onChanged { drag in    // more than a finger that holds + strays
+                    guard abs(drag.translation.height) > abs(drag.translation.width) else { return }
+                    let isUp = drag.translation.height < 0
+                    if isUp != reel.isZoomed { reel.isZoomed = isUp }
+                }, including: draft == nil ? .all : .subviews)
             }
             // It stays in place under the panel, because a finger may still be on the key.
             .accessibilityHidden(draft != nil || search != nil)
@@ -179,23 +217,23 @@ struct AgendaView: View {
                             .accessibilityLabel("Events in writing")
                             .accessibilityValue(showsWeekList ? "Shown" : "Hidden")
                     }
-                    CalendarKey(store: store)
+                    CalendarKey(store: store, isNudged: nudge == .calendars)
                         .menuStyle(.button)    // or the style below doesn't reach it
                 }
                 .buttonStyle(KeyStyle())
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
         }
+        .overlay(alignment: .topTrailing) {
+            ZStack { if let nudge { NudgeLabel(nudge: nudge).transition(.opacity) } }
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .offset(y: -36)
+                .animation(.easeOut(duration: 0.25), value: nudge)
+        }
         .accessibilityHidden(draft != nil || search != nil)
         .opacity(search == nil ? 1 : 0).allowsHitTesting(search == nil)
         .padding(.leading, 10)
         .padding(.trailing, Knob.outer + 4)
-                // Swiped, it is the knob that is meant, not a key on it.
-                .highPriorityGesture(DragGesture(minimumDistance: 24).onChanged { drag in    // more than a finger that holds + strays
-                    guard abs(drag.translation.height) > abs(drag.translation.width) else { return }
-                    let isUp = drag.translation.height < 0
-                    if isUp != reel.isZoomed { reel.isZoomed = isUp }
-                }, including: draft == nil ? .all : .subviews)
         .padding(.bottom, 8)
         .onChange(of: reel.topDay) { old, _ in
             if let added = store.lastAdded, old == store.dayIndex(for: added.event.slot.start) { store.forgetAdded() }
@@ -559,6 +597,7 @@ private struct MonthTitle: View {
 
 /// Half of the knob's cap: tap to write, hold to speak.
 private struct AddKey: View {
+    let isNudged: Bool
     let write: () -> Void
     let speak: () -> Void
     let finishSpeaking: () -> Void
@@ -572,6 +611,9 @@ private struct AddKey: View {
             Rectangle().frame(width: 4, height: 28)
         }
             .foregroundStyle(DR.ink)
+            // That it listens too.
+            .overlay { if VoiceInput.isSupported { Image(systemName: "mic.fill").font(.system(size: 11)).foregroundStyle(DR.inkSecondary).offset(x: 12, y: 13) } }
+            .dips(isNudged)
             .onCap(.top, isPressed: isTouched)
             .pressed(isTouched)
             .gesture(DragGesture(minimumDistance: 0)
@@ -635,12 +677,15 @@ private struct BarKey: View {
     let lamp: Color?
     /// How much is out of sight.
     var count = 0
+    /// Holding it brings up a list.
+    var hasMore = false
 
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(lamp ?? DR.unlit).frame(width: 6, height: 6)
             title.foregroundStyle(DR.ink)
             if count > 0 { Text(count, format: .number).fontWeight(.bold).foregroundStyle(DR.accentInk).fixedSize().rolls(Double(count)) }
+            if hasMore { Image(systemName: "chevron.up.chevron.down").font(DR.type(.caption2)).foregroundStyle(DR.inkSecondary) }
         }
         .font(DR.type(.footnote))
         .lineLimit(1)
@@ -656,6 +701,7 @@ private struct BarKey: View {
 /// Hold for all the calendars. A tap shows or hides the one that was switched last.
 private struct CalendarKey: View {
     @ObservedObject var store: CalendarStore
+    let isNudged: Bool
 
     var body: some View {
         let calendars = store.calendars
@@ -666,7 +712,7 @@ private struct CalendarKey: View {
             let isShown = !hidden.contains(quick)
             let others = hidden.count - (isShown ? 0 : 1)
             Menu { list(calendars, anyHidden: !hidden.isEmpty) } label: {
-                BarKey(title: Text(quick.title), lamp: isShown ? quick.color : nil, count: others)
+                BarKey(title: Text(quick.title), lamp: isShown ? quick.color : nil, count: others, hasMore: true).dips(isNudged)
             } primaryAction: { store.toggle(quick) }
                 .accessibilityLabel("\(quick.title) calendar")
                 .accessibilityValue((isShown ? "Shown" : "Hidden") + (others > 0 ? ", \(others) more hidden" : ""))
@@ -678,7 +724,7 @@ private struct CalendarKey: View {
     @ViewBuilder
     private func list(_ calendars: [EventCalendar], anyHidden: Bool) -> some View {
         ForEach(calendars) { calendar in
-            Toggle(isOn: Binding { !store.hiddenCalendars.contains(calendar.id) } set: { _ in store.toggle(calendar) }) {
+            Toggle(isOn: Binding { !store.hiddenCalendars.contains(calendar.id) } set: { _ in Nudge.calendars.learnt(); store.toggle(calendar) }) {
                 Label { Text(calendar.title) } icon: {
                     // Menus draw symbols in one colour, unless told that this one has its own.
                     Image(uiImage: UIImage(systemName: "circle.fill")!.withTintColor(UIColor(calendar.color), renderingMode: .alwaysOriginal))
