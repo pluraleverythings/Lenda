@@ -79,6 +79,8 @@ beside them, with the year in the corner.
 - **Tap an event** for its details, and tap those for all of it: notes, people, editing,
   deleting, and answering an invitation, on the system's own screen, with all
   its keys in one row at the bottom. Tap **today's date** when it is on top for the words Siri says about it.
+- **Open invitations.** An envelope beside the knob counts those in the coming year that you haven't answered, and
+  opens a list of them. On their days they carry an envelope too.
 - **Ask Siri.** "Tell me about my day in Lancetta" says what is left of today, when you're free and
   how tomorrow starts. A locked phone asks to be unlocked first. The same words are there for a
   shortcut of your own.
@@ -122,6 +124,7 @@ Lenda/
   SearchView.swift             The lens that grows into a line to write on, and what it finds
   EventIndex.swift             What search looks through: matching, order, repeats once
   Week.swift                   What a week's page shows: days, scale, spans, each event once
+  Invitations.swift            What still waits for an answer
   EventScreen.swift            The system's screen for one event, in a sheet
   EventComposer.swift          The panel for a new event
   Alert.swift                  Alerts in words, and the key to choose one or two

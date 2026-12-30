@@ -399,6 +399,25 @@ final class CalendarStoreTests: XCTestCase {
         XCTAssertEqual((days[0].events + days[1].events).map { store.grip(on: $0) != nil }, [false, true, false], "only from the day it starts on")
     }
 
+    func test_invitations_areThoseAhead_onceEach_withoutHiddenCalendars() async {
+        let source = FakeCalendarSource()
+        let store = makeStore(source)
+        func ask(_ title: String, day: Int, id: String = UUID().uuidString, calendar: String = "home", by name: String? = "Ana") -> SourceEvent {
+            var event = SourceEvent.make(id: id, title: title, start: TestDate.date(day: day, hour: 8), end: TestDate.date(day: day, hour: 9), calendar: calendar)
+            event.askedBy = name
+            return event
+        }
+        clock = TestDate.date(hour: 9)
+        source.events = [ask("Later", day: 20, by: ""), ask("Over", day: 10), ask("Weekly", day: 12, id: "w"), ask("Weekly", day: 19, id: "w"),
+                         ask("Mine", day: 13, by: nil), ask("Hidden", day: 14, calendar: "work")]
+        await store.becameActive()
+        store.toggle(EventCalendar(id: "work", title: "", cgColor: nil))
+        await store.readInvitations()
+        XCTAssertEqual(store.invitations.map(\.title), ["Weekly", "Later"])
+        XCTAssertEqual(store.invitations.map(\.invitation), ["Ana invited you, not answered yet", "Not answered yet"])
+        XCTAssertFalse(source.lastQueryWasOnMain)
+    }
+
     func test_wholeDay_takenBack_hasItsHoursAgain() {
         let calendar = TestDate.calendar
         let slot = Slot(start: TestDate.date(hour: 14), end: TestDate.date(hour: 16, minute: 30))

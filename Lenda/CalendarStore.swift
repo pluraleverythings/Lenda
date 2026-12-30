@@ -306,13 +306,32 @@ final class CalendarStore: ObservableObject {
     /// meanwhile doesn't wait for all of it.
     nonisolated private static func readIndex(of source: CalendarSource, from today: Date, calendar: Calendar,
                                               without hidden: Set<String>) async -> EventIndex? {
+        await read(-12..<24, of: source, from: today, calendar: calendar, without: hidden).map(EventIndex.init)
+    }
+
+    nonisolated private static func read(_ months: Range<Int>, of source: CalendarSource, from today: Date, calendar: Calendar,
+                                         without hidden: Set<String>) async -> [SourceEvent]? {
         var events: [SourceEvent] = []
-        for month in stride(from: -12, to: 24, by: 2) {
+        for month in stride(from: months.lowerBound, to: months.upperBound, by: 2) {
             guard !Task.isCancelled, let start = calendar.date(byAdding: .month, value: month, to: today),
                   let end = calendar.date(byAdding: .month, value: month + 2, to: today) else { return nil }
             events += source.events(from: start - 1, to: end)    // a second early, as for the days
         }
-        return EventIndex(events.withoutMirrored.filter { !hidden.contains($0.calendarID ?? "") })
+        return events.withoutMirrored.filter { !hidden.contains($0.calendarID ?? "") }
+    }
+
+    // MARK: - Invitations
+
+    /// Those in the coming year that wait for an answer, soonest first. One that repeats counts once.
+    @Published private(set) var invitations: [DayEvent] = []
+
+    func readInvitations() async {
+        guard access == .granted, let events = await Self.read(0..<12, of: source, from: today, calendar: calendar, without: hiddenCalendars) else { return }
+        var series = Set<String>()
+        let found = events.filter { $0.askedBy != nil && $0.end > now() }.sorted { $0.start < $1.start }
+            .filter { series.insert($0.series).inserted }
+            .compactMap { event in calendar.dateInterval(of: .day, for: event.start).flatMap { DayEvent.project(event, onto: $0) } }
+        if found != invitations { invitations = found }
     }
 
     // MARK: - Weeks

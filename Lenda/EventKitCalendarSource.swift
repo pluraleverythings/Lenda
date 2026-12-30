@@ -41,7 +41,8 @@ final class EventKitCalendarSource: CalendarSource {
 
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
         return store.events(matching: predicate).map { ek in
-            SourceEvent(
+            let answer = ek.attendees?.first(where: \.isCurrentUser)?.participantStatus
+            return SourceEvent(
                 id: Self.id(of: ek),
                 title: ek.title.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 } ?? "(No title)",
                 start: ek.startDate,
@@ -52,7 +53,9 @@ final class EventKitCalendarSource: CalendarSource {
                 calendarName: ek.calendar?.title,
                 cgColor: ek.calendar?.cgColor,
                 isReadOnly: ek.calendar?.allowsContentModifications == false,
-                isOff: Self.isOff(ek)
+                // Cancelled events and invitations the user declined aren't part of their day.
+                isOff: ek.status == .canceled || answer == .declined,
+                askedBy: answer == .pending && ek.organizer?.isCurrentUser != true ? ek.organizer?.name ?? "" : nil
             )
         }
     }
@@ -165,12 +168,6 @@ final class EventKitCalendarSource: CalendarSource {
     }
 
     private static func id(of event: EKEvent) -> String { event.eventIdentifier ?? event.calendarItemIdentifier }
-
-    /// Cancelled events and invitations the user declined aren't part of their day.
-    private static func isOff(_ event: EKEvent) -> Bool {
-        event.status == .canceled
-            || event.attendees?.first(where: \.isCurrentUser)?.participantStatus == .declined
-    }
 }
 
 private extension EKRecurrenceRule {

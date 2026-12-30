@@ -16,6 +16,8 @@ struct DayEvent: Identifiable, Equatable {
     /// The link in the location, such as a video call.
     let link: URL?
     let calendarName: String?
+    /// Set on an invitation that waits for an answer.
+    var askedBy: String?
 
     /// The same on every day the event touches. Repeats share an identifier, so the start
     /// is part of it.
@@ -45,7 +47,8 @@ struct DayEvent: Identifiable, Equatable {
             isAllDay: source.isAllDay,
             location: shortened(source.location),
             link: link,
-            calendarName: source.calendarName
+            calendarName: source.calendarName,
+            askedBy: source.askedBy
         )
     }
 
@@ -74,6 +77,13 @@ struct DayEvent: Identifiable, Equatable {
 
     // MARK: - Text
 
+    /// Its title, with a mark on one that waits for an answer.
+    var marked: Text { askedBy == nil ? Text(title) : Text("\(Image(systemName: "envelope")) \(title)") }
+
+    var invitation: String? {
+        askedBy.map { $0.isEmpty ? String(localized: "Not answered yet") : String(localized: "\($0) invited you, not answered yet") }
+    }
+
     func timeText(_ style: Date.FormatStyle = .clockTime) -> String {
         if coversDay { return String(localized: "All day") }
         if startsEarlier { return String(localized: "until \(end.formatted(style))") }
@@ -91,7 +101,7 @@ struct DayEvent: Identifiable, Equatable {
 
     /// All of it in one breath.
     func spoken(_ relation: String? = nil) -> String {
-        [title, timeText(), relation, location, calendarName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        [title, timeText(), relation, invitation, location, calendarName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     /// For detail views: `timeText`, or the full span when it runs over several days.

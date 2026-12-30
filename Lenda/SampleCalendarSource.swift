@@ -46,7 +46,11 @@ final class SampleCalendarSource: CalendarSource {
             result += events(inWeek: week)
             week = calendar.date(byAdding: .weekOfYear, value: 1, to: week)!
         }
-        return (result.map(moved) + added.map(moved)).filter { $0.start < end && $0.end > start }
+        return (result.map(moved) + added.map(moved)).filter { $0.start < end && $0.end > start }.map {
+            var event = $0
+            event.askedBy = ["Hiring debrief": "Priya Shah", "Lunch at Rosa's": ""][event.title]
+            return event
+        }
     }
 
     // MARK: - Adding

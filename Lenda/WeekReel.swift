@@ -672,7 +672,7 @@ private struct WrittenDay: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 TimeBadge(event: event, size: .plain)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(event.title).font(DR.type(isNext ? .headline : .footnote)).lineLimit(2)
+                    event.marked.font(DR.type(isNext ? .headline : .footnote)).lineLimit(2)
                     if isNext, let detail = event.detailText {
                         Text(detail).font(DR.type(.caption)).foregroundStyle(DR.inkSecondary).lineLimit(1)
                     }

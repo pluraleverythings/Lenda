@@ -124,6 +124,7 @@ struct Hosted: UIViewControllerRepresentable {
 struct EventSheet: View {
     let store: CalendarStore
     let event: DayEvent
+    let close: () -> Void
 
     @State private var screen: UIViewController?
     @State private var isMissing = false
@@ -142,7 +143,7 @@ struct EventSheet: View {
                 .frame(maxHeight: .infinity)
             }
             Group {
-                if let screen = screen as? EventScreen { EventKeys(screen: screen, close: store.closeOpened) } else { CloseKey(close: store.closeOpened) }
+                if let screen = screen as? EventScreen { EventKeys(screen: screen, close: close) } else { CloseKey(close: close) }
             }
             .padding(.horizontal, DR.horizontalPadding).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -150,13 +151,13 @@ struct EventSheet: View {
             // The edge of the screen is too close for the sheet's own pull to get far enough. The
             // event itself can't be pulled at all: it is drawn by another process.
             .highPriorityGesture(DragGesture(minimumDistance: 10, coordinateSpace: .global).onEnded {
-                if PullDown.isAway(distance: $0.translation.height, speed: $0.velocity.height, height: 80) { store.closeOpened() }
+                if PullDown.isAway(distance: $0.translation.height, speed: $0.velocity.height, height: 80) { close() }
             })
         }
         .background(Color(.systemGroupedBackground))
         .onAppear {
             guard screen == nil else { return }
-            screen = store.screen(for: event) { [store] in store.closeOpened() }    // not self, which holds the screen
+            screen = store.screen(for: event) { [close] in close() }    // not self, which holds the screen
             isMissing = screen == nil
         }
     }

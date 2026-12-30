@@ -21,6 +21,7 @@ struct AgendaView: View {
     @State private var homing = 0
     @State private var pickingDate = false
     @State private var showsSettings = false
+    @State private var showsInvitations = false
     @State private var pickedDate = Date()
     @State private var draft: EventDraft?
     @State private var undoProblem: String?
@@ -144,7 +145,13 @@ struct AgendaView: View {
         }
         // Up here, so that a page redrawn by a sync doesn't take the screen away mid-edit.
         .sheet(item: Binding { store.opened } set: { if $0 == nil { store.closeOpened() } }) { event in
-            EventSheet(store: store, event: event)
+            EventSheet(store: store, event: event, close: store.closeOpened)
+        }
+        .sheet(isPresented: $showsInvitations) { InvitationsSheet(store: store) }
+        // After any change, once the days have had their turn.
+        .task(id: [store.revision, store.hiddenCalendars.hashValue]) {
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { await store.readInvitations() }
         }
         .sheet(isPresented: $showsSettings) { SettingsSheet() }
         .modifier(MoveQuestion(store: store))
@@ -165,7 +172,7 @@ struct AgendaView: View {
 
     /// With nothing going on that words would get in the way of.
     private var isQuiet: Bool {
-        draft == nil && search == nil && store.lastChange == nil && store.opened == nil && !reel.isZoomed && !showsSettings && !pickingDate && scenePhase == .active
+        draft == nil && search == nil && store.lastChange == nil && store.opened == nil && !reel.isZoomed && !showsSettings && !showsInvitations && !pickingDate && scenePhase == .active
     }
 
     /// One thing each time the app comes to rest, or at once what a swipe the wrong way was after.
@@ -217,14 +224,10 @@ struct AgendaView: View {
             if draft == nil, let change = store.lastChange {
                 undo(change)
             } else {
-                Group {
-                    if showsWeek {
-                        Button { showsWeekList.toggle() } label: { BarKey(title: Text("events"), lamp: showsWeekList ? DR.accent : nil).fixedSize() }
-                            .accessibilityLabel("Events in writing")
-                            .accessibilityValue(showsWeekList ? "Shown" : "Hidden")
-                    }
-                    CalendarKey(store: store, isNudged: nudge == .calendars)
-                        .menuStyle(.button)    // or the style below doesn't reach it
+                // Above the others where the row has no room for it.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { invitationsKey; showKeys }
+                    VStack(alignment: .trailing, spacing: -8) { invitationsKey; HStack(spacing: 8) { showKeys } }
                 }
                 .buttonStyle(KeyStyle())
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -269,6 +272,28 @@ struct AgendaView: View {
             if !Task.isCancelled { store.forgetChange() }
         }
         .sensoryFeedback(.success, trigger: store.lastChange) { $1 != nil }
+    }
+
+    @ViewBuilder
+    private var invitationsKey: some View {
+        if !store.invitations.isEmpty {
+            Button { showsInvitations = true } label: {
+                BarKey(title: Text(Image(systemName: "envelope")), lamp: DR.accent, count: store.invitations.count).fixedSize()
+            }
+            .accessibilityLabel("Invitations")
+            .accessibilityValue("\(store.invitations.count) to answer")
+        }
+    }
+
+    @ViewBuilder
+    private var showKeys: some View {
+        if showsWeek {
+            Button { showsWeekList.toggle() } label: { BarKey(title: Text("events"), lamp: showsWeekList ? DR.accent : nil).fixedSize() }
+                .accessibilityLabel("Events in writing")
+                .accessibilityValue(showsWeekList ? "Shown" : "Hidden")
+        }
+        CalendarKey(store: store, isNudged: nudge == .calendars)
+            .menuStyle(.button)    // or the style around it doesn't reach it
     }
 
     /// Only to a dial that is in sight.

@@ -43,7 +43,7 @@ struct WholeDayBadges: View {
         Wrap(spacing: 10, lineSpacing: size == .featured ? 4 : 2) {
             ForEach(events) { event in
                 EventButton(event: event, gap: 5) {
-                    Text(event.title).font(DR.type(.footnote)).lineLimit(1)
+                    event.marked.font(DR.type(.footnote)).lineLimit(1)
                         .foregroundStyle(DR.inkSecondary)
                         .padding(.leading, 7).padding(.vertical, 1.5)
                         .background(alignment: .leading) {
@@ -120,7 +120,7 @@ struct EventLine: View {
                 }
                 .anchorPreference(key: BadgeAnchors.self, value: .leading) { [row.id: $0] }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(event.title).font(DR.type(.subheadline, .medium))
+                    event.marked.font(DR.type(.subheadline, .medium))
                         .foregroundStyle(isPast ? DR.inkSecondary : DR.ink)
                     if let detail = event.detailText {
                         Blend(amount: detailAmount) {
@@ -247,6 +247,7 @@ struct EventDetail: ViewModifier {
             VStack(alignment: .leading, spacing: 8) {
                 Text(event.title).font(DR.type(.headline, .semibold)).foregroundStyle(DR.ink)
                 Text(event.spanText).foregroundStyle(DR.ink)
+                if let invitation = event.invitation { Text(invitation).foregroundStyle(DR.accentInk) }
                 if let location = event.location { Text(location) }
                 if let link = event.link, let site = DayEvent.site(link) {
                     Link("Open \(site)", destination: link).foregroundStyle(DR.accentInk).multilineTextAlignment(.leading)

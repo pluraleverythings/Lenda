@@ -196,7 +196,7 @@ private struct PlainDay: View {
                     EventButton(event: event, gap: 4) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             TimeBadge(event: event, size: .plain, hangsArrow: true).padding(.leading, 8).frame(minWidth: timeWidth, alignment: .leading)
-                            Text(event.title).font(DR.type(.footnote))
+                            event.marked.font(DR.type(.footnote))
                         }
                         .foregroundStyle(event.end <= now ? DR.inkSecondary : DR.ink)
                         .multilineTextAlignment(.leading)
