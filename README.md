@@ -64,7 +64,8 @@ beside them, with the year in the corner.
   from a calendar that is shared as availability only, also those of what you declined. A
   "Busy" stays if it is the only sign that you're taken.
 - **Tap an event** for its details, and tap those for all of it: notes, people, editing,
-  deleting, and answering an invitation, on the system's own screen. Tap **a day number** for
+  deleting, and answering an invitation, on the system's own screen, with all
+  its keys in one row at the bottom. Tap **a day number** for
   the day's events and, for today, the words Siri says about it.
 - **Ask Siri.** "Tell me about my day in Lancetta" says what is left of today, when you're free and
   how tomorrow starts. A locked phone asks to be unlocked first. The same words are there for a
@@ -110,6 +111,8 @@ Lenda/
   Week.swift                   What a week's page shows: days, scale, spans, each event once
   EventScreen.swift            The system's screen for one event, in a sheet
   EventComposer.swift          The panel for a new event
+  Panel.swift                  What that is made of: the panel, its pickers and calendars
+  PullDown.swift               Pulling a panel down and away from anywhere on it
   EventDraft.swift             The event being written, from the line, the pickers and the model
   EventReader.swift            Fixed rules that read a day and time out of a line (English)
   EventHints.swift             What Apple's on-device model adds to that
