@@ -180,7 +180,7 @@ final class EventKitCalendarSource: CalendarSource {
     }
 
     func editor(for new: NewEvent, close: @escaping (String?) -> Void) -> UIViewController? {
-        (try? make(new)).map { NewEventScreen(event: $0, store: store, close: close) }
+        (try? make(new)).map { EditScreen(event: $0, store: store, close: close) }
     }
 
     func copy(ofEvent id: String, start: Date) -> NewEvent? {
@@ -226,8 +226,7 @@ final class EventKitCalendarSource: CalendarSource {
     }
 
     func grip(onEvent id: String, start: Date) -> Grip? {
-        guard let event = find(id, start), event.calendar?.allowsContentModifications == true,
-              event.organizer?.isCurrentUser ?? true else { return nil }
+        guard let event = find(id, start), Self.canChange(event) else { return nil }
         return Grip(repeats: event.hasRecurrenceRules || event.isDetached, later: Self.later(isDetached: event.isDetached, rules: event.recurrenceRules ?? [], isHere: event.timeZone.map { $0.secondsFromGMT(for: start) == TimeZone.current.secondsFromGMT(for: start) } ?? true),
                     hasGuests: event.hasAttendees)
     }
@@ -255,7 +254,15 @@ final class EventKitCalendarSource: CalendarSource {
     }
 
     func screen(forEvent id: String, start: Date, close: @escaping (_ isAnswered: Bool) -> Void) -> UIViewController? {
-        find(id, start).map { EventScreen(event: $0, close: close) }
+        find(id, start).map { event in
+            Self.canChange(event) ? EditScreen(event: event, store: store) { _ in close(false) } : EventScreen(event: event, close: close)
+        }
+    }
+
+    /// Not an invitation, where that is up to who sent it.
+    private static func canChange(_ event: EKEvent) -> Bool {
+        event.calendar?.allowsContentModifications == true
+            && (event.organizer?.isCurrentUser ?? !(event.attendees ?? []).contains(where: \.isCurrentUser))
     }
 
     /// Looking it up by identifier alone gives the first of a repeating event.

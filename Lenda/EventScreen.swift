@@ -100,8 +100,8 @@ final class EventScreen: UINavigationController, ObservableObject {
     }
 }
 
-/// The system's screen for an event that isn't there yet.
-final class NewEventScreen: EKEventEditViewController, EKEventEditViewDelegate {
+/// The system's screen to change an event, or to write one that isn't there yet.
+final class EditScreen: EKEventEditViewController, EKEventEditViewDelegate {
     private var close: (String?) -> Void = { _ in }
 
     convenience init(event: EKEvent, store: EKEventStore, close: @escaping (String?) -> Void) {
@@ -146,24 +146,35 @@ struct EventSheet: View {
                 }
                 .frame(maxHeight: .infinity)
             }
-            Group {
-                if let screen = screen as? EventScreen { EventKeys(screen: screen, close: close) } else { CloseKey(close: close) }
-            }
-            .padding(.horizontal, DR.horizontalPadding).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .contentShape(Rectangle())
-            // The edge of the screen is too close for the sheet's own pull to get far enough. The
-            // event itself can't be pulled at all: it is drawn by another process.
-            .highPriorityGesture(DragGesture(minimumDistance: 10, coordinateSpace: .global).onEnded {
-                if PullDown.isAway(distance: $0.translation.height, speed: $0.velocity.height, height: 80) { close() }
-            })
+            if !isEditable { bar }
         }
         .background(Color(.systemGroupedBackground))
+        // Coloured where it can be changed, and grey where it can only be read. On top, because the
+        // system draws the page.
+        .overlay { if isEditable { DR.accent.opacity(0.1).ignoresSafeArea().allowsHitTesting(false) } }
+        // Its own keys close it, and ask before they lose what was changed. Nobody else can tell.
+        .interactiveDismissDisabled(isEditable)
         .onAppear {
             guard screen == nil else { return }
             screen = store.screen(for: event) { [close] in close() }    // not self, which holds the screen
             isMissing = screen == nil
         }
+    }
+
+    private var isEditable: Bool { screen is EditScreen }
+
+    private var bar: some View {
+        Group {
+            if let screen = screen as? EventScreen { EventKeys(screen: screen, close: close) } else { CloseKey(close: close) }
+        }
+        .padding(.horizontal, DR.horizontalPadding).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .contentShape(Rectangle())
+        // The edge of the screen is too close for the sheet's own pull to get far enough. The
+        // event itself can't be pulled at all: it is drawn by another process.
+        .highPriorityGesture(DragGesture(minimumDistance: 10, coordinateSpace: .global).onEnded {
+            if PullDown.isAway(distance: $0.translation.height, speed: $0.velocity.height, height: 80) { close() }
+        })
     }
 }
 

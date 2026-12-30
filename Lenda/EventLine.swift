@@ -228,10 +228,10 @@ struct EventDetail: ViewModifier {
         event = nil
     }
 
-    private func openKey(_ open: @escaping () -> Void) -> some View {
+    private func openKey(_ event: DayEvent, _ open: @escaping () -> Void) -> some View {
         Button(action: open) {
             HStack {
-                Text("Notes, edit, reply")
+                Text(store.canChange(event) ? "Edit" : event.invitation != nil ? "Details and reply" : "Details")
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").imageScale(.small)
             }
@@ -295,7 +295,7 @@ struct EventDetail: ViewModifier {
                 } else if event.reminder != nil {
                     if !isWriting { key("Mark as done") { store.tick(event) }.padding(.top, 4).padding(.bottom, -10) }
                 } else {
-                    openKey(open)
+                    openKey(event, open)
                         .accessibilityHint("Opens the whole event")
                         .padding(.top, 4).padding(.bottom, isWriting ? -10 : 0)
                     if !isWriting {

@@ -260,6 +260,9 @@ final class CalendarStore: ObservableObject {
         event.coversDay || event.startsEarlier || isWriting ? nil : source.grip(onEvent: event.sourceID, start: event.start)
     }
 
+    /// Or else it can only be read, and answered if it is an invitation.
+    func canChange(_ event: DayEvent) -> Bool { source.grip(onEvent: event.sourceID, start: event.start) != nil }
+
     /// At once, unless others would move or be told.
     func drop(_ event: DayEvent, at slot: Slot, _ grip: Grip) {
         guard slot.start != event.start else { return }
