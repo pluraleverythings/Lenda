@@ -8,6 +8,7 @@ struct DayReel: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.legibilityWeight) private var legibilityWeight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let first = Int(reel.position.rounded(.down))
@@ -23,7 +24,9 @@ struct DayReel: View {
                                 room: reel.track.viewport,
                                 knowledge: store.knowledge,
                                 freeUntil: index == today ? store.freeUntil : nil,
-                                outline: store.outline.flatMap { $0.start < day.interval.end && $0.end > day.interval.start ? $0 : nil })
+                                outline: store.outline.flatMap { $0.start < day.interval.end && $0.end > day.interval.start ? $0 : nil }) {
+                            reel.move(to: Double(index), animated: !reduceMotion)
+                        }
                             .equatable()
                             .background {
                                 if index == first {
@@ -105,6 +108,8 @@ private struct DayView: View, Equatable {
     /// Set on today, for once nothing is left on it.
     let freeUntil: String?
     let outline: Outline?
+    /// Brings it to the top.
+    let focus: () -> Void
 
     @State private var showingSummary = false
 
@@ -118,7 +123,7 @@ private struct DayView: View, Equatable {
     var body: some View {
         Blend(amount: prominence) {
             if prominence < 1 {
-                PlainDay(day: day, today: today, now: day.date == today ? clock() : today, calendar: calendar, knowledge: knowledge) { showingSummary = true }
+                PlainDay(day: day, today: today, now: day.date == today ? clock() : today, calendar: calendar, knowledge: knowledge, focus: focus)
                     // The two fades overlap, so there is no moment with nothing to read.
                     .opacity(1.25 - prominence * 2.5)
                     .accessibilityHidden(prominence > 0.5)
@@ -126,7 +131,7 @@ private struct DayView: View, Equatable {
             if prominence > 0 {
                 FeaturedDay(day: day, today: today, clock: clock, calendar: calendar,
                             prominence: prominence, lead: lead, room: room, knowledge: knowledge, freeUntil: freeUntil,
-                            outline: outline) { showingSummary = true }
+                            outline: outline, press: press)
                     .opacity(prominence * 2)
                     .accessibilityHidden(prominence <= 0.5)
             }
@@ -134,7 +139,13 @@ private struct DayView: View, Equatable {
         .clipped()
         .background { if day.date == today { DR.today } }
         .overlay(alignment: .bottom) { Rectangle().fill(DR.rule).frame(height: DR.hairline) }
-        .sheet(isPresented: $showingSummary) { DaySummarySheet(day: day) }
+        .sheet(isPresented: $showingSummary) { DaySummarySheet() }
+    }
+
+    /// Its heading. On top already, only today has more to say.
+    private var press: (() -> Void)? {
+        if lead < 1 { return focus }
+        return day.date == today ? { showingSummary = true } : nil
     }
 }
 
@@ -165,7 +176,7 @@ private struct PlainDay: View {
     let now: Date
     let calendar: Calendar
     let knowledge: Knowledge
-    let showSummary: () -> Void
+    let focus: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
     /// As much as a time takes on a day drawn large, so that titles keep to one column.
@@ -199,10 +210,12 @@ private struct PlainDay: View {
         .padding(.vertical, 8)
         .padding(.horizontal, DR.horizontalPadding)
         .fixedSize(horizontal: false, vertical: true)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: focus)    // around its events, which have more of their own
     }
 
     private var date: some View {
-        Button(action: showSummary) {
+        Button(action: focus) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(day.date.formatted(.dateTime.weekday(.abbreviated)).lowercased())
                     .foregroundStyle(DR.inkSecondary)
@@ -217,7 +230,7 @@ private struct PlainDay: View {
             .contentShape(Rectangle().inset(by: -8))
         }
         .buttonStyle(.plain)
-        .dayLabel(day, today: today, knowledge: knowledge)
+        .dayLabel(day, today: today, knowledge: knowledge, hint: "Brings the day to the top")
     }
 }
 
@@ -243,7 +256,8 @@ struct FeaturedDay: View {
     let freeUntil: String?
     let outline: Outline?
     var minHeight: CGFloat = 170
-    let showSummary: () -> Void
+    /// What pressing the heading does, if anything.
+    let press: (() -> Void)?
 
     /// Whether the day fits on the screen with a second line under each title.
     @State private var fitsDetails = false
@@ -260,9 +274,11 @@ struct FeaturedDay: View {
             let strip = DayStrip(day: day, calendar: calendar, now: isToday ? now : nil, outline: outline)
             let rows = EventRow.rows(for: day.timedEvents)
             VStack(alignment: .leading, spacing: 10) {
-                Button(action: showSummary) { heading(now) }
+                Button { press?() } label: { heading(now) }
                     .buttonStyle(.plain)
-                    .dayLabel(day, today: today, knowledge: knowledge, status: isToday ? upNext(now).map { "\($0.when), \($0.event.title)" } ?? freeUntil.map { "Free \($0)" } : nil)
+                    .allowsHitTesting(press != nil)
+                    .dayLabel(day, today: today, knowledge: knowledge, status: isToday ? upNext(now).map { "\($0.when), \($0.event.title)" } ?? freeUntil.map { "Free \($0)" } : nil,
+                              hint: press == nil ? nil : lead < 1 ? "Brings the day to the top" : "Says the day in words")
                 if !day.allDayEvents.isEmpty {
                     WholeDayBadges(events: day.allDayEvents, size: .featured) { _ in day.date < today }
                 }
@@ -433,12 +449,13 @@ private struct EventColumn: Layout {
 
 private extension View {
     /// Spoken label for the button that stands for a whole day.
-    func dayLabel(_ day: DayBucket, today: Date, knowledge: Knowledge, status: String? = nil) -> some View {
+    func dayLabel(_ day: DayBucket, today: Date, knowledge: Knowledge, status: String? = nil, hint: LocalizedStringKey?) -> some View {
         accessibilityElement(children: .ignore)
-            .accessibilityAddTraits([.isHeader, .isButton])
+            .accessibilityAddTraits(hint == nil ? .isHeader : [.isHeader, .isButton])
+            .accessibilityRemoveTraits(hint == nil ? .isButton : [])
             .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
             .accessibilityValue([day.date == today ? "Today" : nil, status, day.events.isEmpty ? knowledge.spoken : nil]
                 .compactMap { $0 }.joined(separator: ", "))
-            .accessibilityHint("Opens the day's events")
+            .accessibilityHint(hint ?? "")
     }
 }
