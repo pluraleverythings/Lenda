@@ -100,9 +100,9 @@ final class EventScreen: UINavigationController, ObservableObject {
 
 /// The system's screen for an event that isn't there yet.
 final class NewEventScreen: EKEventEditViewController, EKEventEditViewDelegate {
-    private var close: (Bool) -> Void = { _ in }
+    private var close: (String?) -> Void = { _ in }
 
-    convenience init(event: EKEvent, store: EKEventStore, close: @escaping (Bool) -> Void) {
+    convenience init(event: EKEvent, store: EKEventStore, close: @escaping (String?) -> Void) {
         self.init(nibName: nil, bundle: nil)
         eventStore = store
         self.event = event
@@ -110,7 +110,9 @@ final class NewEventScreen: EKEventEditViewController, EKEventEditViewDelegate {
         editViewDelegate = self
     }
 
-    func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) { close(action == .saved) }
+    func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
+        close(action == .saved ? controller.event?.calendar?.calendarIdentifier ?? "" : nil)
+    }
 }
 
 /// Shows a controller that was made elsewhere.

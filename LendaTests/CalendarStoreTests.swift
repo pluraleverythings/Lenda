@@ -1,5 +1,6 @@
 import XCTest
 import Combine
+import EventKit
 @testable import Lenda
 
 /// Treats the store as the boundary it is for views: after each call, what do `access`,
@@ -411,11 +412,121 @@ final class CalendarStoreTests: XCTestCase {
         source.events = [ask("Later", day: 20, by: ""), ask("Over", day: 10), ask("Weekly", day: 12, id: "w"), ask("Weekly", day: 19, id: "w"),
                          ask("Mine", day: 13, by: nil), ask("Hidden", day: 14, calendar: "work")]
         await store.becameActive()
-        store.toggle(EventCalendar(id: "work", title: "", cgColor: nil))
+        store.showAllCalendars()    // whatever was left hidden by another test
         await store.readInvitations()
+        store.toggle(EventCalendar(id: "work", title: "", cgColor: nil))
+        defer { store.showAllCalendars() }
         XCTAssertEqual(store.invitations.map(\.title), ["Weekly", "Later"])
         XCTAssertEqual(store.invitations.map(\.invitation), ["Ana invited you, not answered yet", "Not answered yet"])
         XCTAssertFalse(source.lastQueryWasOnMain)
+    }
+
+    func test_aReminder_isOnItsDay_orTodayOnceOverdue_andTakesNoTime() {
+        let list = EventCalendar(id: "l", title: "Errands", cgColor: nil, isList: true)
+        func make(_ day: Int, _ hour: Int = 0, hasTime: Bool) -> SourceEvent {
+            SourceEvent(reminder: "r", title: "Milk", due: TestDate.date(day: day, hour: hour), hasTime: hasTime, list: list,
+                        now: TestDate.date(hour: 12), calendar: TestDate.calendar)
+        }
+        let late = make(8, 9, hasTime: true), soon = make(12, 9, hasTime: true), today = make(10, 9, hasTime: true), whole = make(12, hasTime: false)
+        XCTAssertEqual([late.start, late.end], [TestDate.date(), TestDate.date(day: 11)])
+        XCTAssertTrue(late.isAllDay)
+        XCTAssertEqual(late.reminder?.overdue, TestDate.date(day: 8, hour: 9))
+        XCTAssertEqual([soon.start, soon.end], [TestDate.date(day: 12, hour: 9), TestDate.date(day: 12, hour: 9)])
+        XCTAssertEqual(today.start, TestDate.date(hour: 9), "today it keeps its hour")
+        XCTAssertNil(today.reminder?.overdue)
+        XCTAssertTrue(whole.isAllDay)
+        let day = DayBucket(interval: DateInterval(start: TestDate.date(day: 12), end: TestDate.date(day: 13)), sources: [soon, whole])
+        XCTAssertEqual(day.events.count, 2)
+        XCTAssertTrue(day.busy.isEmpty)
+        XCTAssertTrue(day.shares.isEmpty)
+    }
+
+    func test_aBacklog_isOneEntry() {
+        let list = EventCalendar(id: "l", title: "Errands", cgColor: nil, isList: true)
+        func day(_ count: Int) -> DayBucket {
+            DayBucket(interval: DateInterval(start: TestDate.date(), end: TestDate.date(day: 11)), sources: (0..<count).map {
+                SourceEvent(reminder: "\($0)", title: "\($0)", due: TestDate.date(day: 9 - $0), hasTime: false, list: list, now: TestDate.date(hour: 12), calendar: TestDate.calendar)
+            })
+        }
+        XCTAssertEqual(day(3).events.map(\.title), ["0", "1", "2"])
+        XCTAssertEqual(day(5).events.map(\.title), ["5 overdue"])
+        XCTAssertEqual(day(5).events[0].bundled.map(\.title), ["4", "3", "2", "1", "0"], "oldest first")
+        XCTAssertFalse(day(5).events[0].isOver(at: TestDate.date(day: 12)))
+    }
+
+    func test_laterOnes_areKept_whereASeriesWouldLoseSome() {
+        func rule(_ unit: EKRecurrenceFrequency, _ days: [EKWeekday] = [], end: EKRecurrenceEnd? = nil) -> [EKRecurrenceRule] {
+            [EKRecurrenceRule(recurrenceWith: unit, interval: 1, daysOfTheWeek: days.isEmpty ? nil : days.map { EKRecurrenceDayOfWeek($0) }, daysOfTheMonth: nil,
+                              monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: end)]
+        }
+        func later(_ rules: [EKRecurrenceRule], isDetached: Bool = false, isHere: Bool = true) -> Grip.Later {
+            EventKitCalendarSource.later(isDetached: isDetached, rules: rules, isHere: isHere)
+        }
+        XCTAssertEqual(later(rule(.weekly)), .anywhere)
+        XCTAssertEqual(later(rule(.weekly, [.monday], end: EKRecurrenceEnd(occurrenceCount: 4))), .anywhere)
+        XCTAssertEqual(later(rule(.weekly, [.monday, .friday])), .atOtherHours)
+        XCTAssertEqual(later(rule(.daily)), .atOtherHours)
+        XCTAssertEqual([later([]), later(rule(.weekly, end: EKRecurrenceEnd(end: .now))), later(rule(.weekly), isDetached: true), later(rule(.weekly), isHere: false)],
+                       [.no, .no, .no, .no])
+    }
+
+    func test_aDayThatIsDue_isThatDayAnywhere() {
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        var due = DateComponents(calendar: tokyo, timeZone: tokyo.timeZone, year: 2025, month: 3, day: 12)
+        XCTAssertEqual(due.dueDate(in: TestDate.calendar), TestDate.date(day: 12))
+        due.hour = 9
+        XCTAssertEqual(due.dueDate(in: TestDate.calendar), TestDate.date(day: 12), "nine there is midnight here")
+    }
+
+    func test_nothingIsPickedUp_whileAnEventIsWritten() async {
+        let source = FakeCalendarSource()
+        let store = makeStore(source)
+        source.events = [.make(start: TestDate.date(hour: 10), end: TestDate.date(hour: 11))]
+        await store.becameActive()
+        let event = store.days(inWeek: 0)[0].events[0]
+        XCTAssertNotNil(store.grip(on: event))
+        store.isWriting = true
+        XCTAssertNil(store.grip(on: event))
+    }
+
+    func test_laterOnes_goAlong_onlyWhereThatIsSafe() {
+        let slot = { Slot(start: TestDate.date(day: $0, hour: 12), end: TestDate.date(day: $0, hour: 13)) }
+        let day = DateInterval(start: TestDate.date(), end: TestDate.date(day: 11))
+        let event = DayEvent.project(.make(start: TestDate.date(hour: 9), end: TestDate.date(hour: 10)), onto: day)!
+        func can(_ later: Grip.Later, _ to: Int) -> Bool {
+            CalendarStore.Move(event: event, slot: slot(to), grip: Grip(repeats: true, later: later), id: "").canTakeLater(in: TestDate.calendar)
+        }
+        XCTAssertEqual([can(.no, 10), can(.atOtherHours, 10), can(.atOtherHours, 11), can(.anywhere, 11)], [false, true, false, true])
+    }
+
+    func test_reminders_areAskedForOnce_tickedAndUnticked() async throws {
+        let source = FakeCalendarSource()
+        let store = makeStore(source)
+        UserDefaults.standard.removeObject(forKey: "showsReminders")
+        await store.becameActive()
+        XCTAssertFalse(store.showsReminders)
+        source.allowsReminders = false
+        var isDone = await store.showReminders(true)
+        XCTAssertFalse(isDone)
+        XCTAssertFalse(store.showsReminders)
+        source.allowsReminders = true
+        isDone = await store.showReminders(true)
+        XCTAssertTrue(isDone)
+        var milk = SourceEvent.make(id: "milk", start: TestDate.date(), end: TestDate.date(day: 11), isAllDay: true)
+        milk.reminder = Reminder()
+        source.events = [milk]
+        source.onChange?()
+        let event = store.days(inWeek: 0)[0].events[0]
+        store.tick(event)
+        XCTAssertEqual(source.ticked, ["milk"])
+        XCTAssertEqual(store.lastChange, .ticked(event))
+        try store.undo()
+        XCTAssertEqual(source.ticked, [])
+        let again = makeStore(source)
+        await again.becameActive()
+        XCTAssertTrue(again.showsReminders, "it is remembered")
+        _ = await again.showReminders(false)
     }
 
     func test_wholeDay_takenBack_hasItsHoursAgain() {

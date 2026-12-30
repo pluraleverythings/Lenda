@@ -18,15 +18,15 @@ final class AgendaViewTests: XCTestCase {
         for showsWeek in [false, true] {
             settings.set(showsWeek, forKey: "showsWeek")
             try await Task.sleep(for: .seconds(1))
-            source.queryCount = 0
+            source.blockingCount = 0
             source.onChange?()
             try await Task.sleep(for: .milliseconds(500))
-            XCTAssertGreaterThan(source.queryCount, 0)
-            XCTAssertLessThanOrEqual(source.queryCount, 3, showsWeek ? "week" : "day")
-            source.queryCount = 0
+            XCTAssertGreaterThan(source.blockingCount, 0)
+            XCTAssertLessThanOrEqual(source.blockingCount, 3, showsWeek ? "week" : "day")
+            source.blockingCount = 0
             store.toggle(source.calendars[0])
             try await Task.sleep(for: .milliseconds(500))
-            XCTAssertEqual(source.queryCount, 0, "what is shown changes, not what there is")
+            XCTAssertEqual(source.blockingCount, 0, "what is shown changes, not what there is")
         }
     }
 }

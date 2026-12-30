@@ -8,6 +8,9 @@ calendar key beside the knob and check that your calendars are switched on.
 **A calendar is missing.** Lancetta shows the calendars that are on your iPhone. Add the account in
 Settings > Apps > Calendar > Calendar Accounts.
 
+**My reminders don't show.** Switch on "Reminders on their days" in Lancetta's settings. Only those with a date
+have a day to be on. If it switches itself off again, open Settings > Apps > Lancetta and allow Reminders.
+
 **Speaking an event doesn't work.** It needs iOS 26 or later, access to the microphone, and works in
 English for now. The first time, your iPhone may have to download the language.
 

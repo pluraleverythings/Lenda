@@ -16,6 +16,15 @@ final class DayReportTests: XCTestCase {
         return DayReport(today: day(10), tomorrow: day(11), now: at(10, 20), knowledge: knowledge, clock: clock).text
     }
 
+    func test_whatIsToDo_isSaidApart_andTakesNoTime() {
+        var milk = event("Buy milk", at(0), at(0, day: 11), allDay: true), late = event("Pay the bill", at(9), at(9)), call = event("Call Mum", at(12), at(12))
+        milk.reminder = Reminder()
+        call.reminder = Reminder()
+        late.reminder = Reminder()
+        XCTAssertEqual(report([milk, late, call, event("Offsite", at(0), at(0, day: 11), allDay: true)]),
+                       "All day: Offsite. To do: Buy milk and Pay the bill. Next is Call Mum, in 1 hour, 40 minutes, at 12:00.")
+    }
+
     func test_saysWhatIsLeft_inOrder() {
         XCTAssertEqual(report([
             event("Anna's birthday", at(0), at(0, day: 11), allDay: true),

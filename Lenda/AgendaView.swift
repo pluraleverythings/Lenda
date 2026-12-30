@@ -149,11 +149,11 @@ struct AgendaView: View {
         }
         .sheet(isPresented: $showsInvitations) { InvitationsSheet(store: store) }
         // After any change, once the days have had their turn.
-        .task(id: [store.revision, store.hiddenCalendars.hashValue]) {
+        .task(id: store.revision) {
             try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { await store.readInvitations() }
         }
-        .sheet(isPresented: $showsSettings) { SettingsSheet() }
+        .sheet(isPresented: $showsSettings) { SettingsSheet(store: store) }
         .modifier(MoveQuestion(store: store))
         // The index, not the date: a new time zone gives the same day another midnight.
         .onChange(of: todayIndex) { old, new in
@@ -248,6 +248,7 @@ struct AgendaView: View {
             let date: Date? = switch store.lastChange {
             case .added(let added): added.event.slot.start
             case .moved(let move): move.slot.start
+            case .ticked(let event): event.day.start
             case nil: nil
             }
             if let date, old == store.dayIndex(for: date) { store.forgetChange() }
@@ -358,6 +359,7 @@ struct AgendaView: View {
         let done = switch change {
         case .added(let added): String(localized: "Added \(added.event.title)")
         case .moved(let move): String(localized: "Moved \(move.event.title)")
+        case .ticked(let event): String(localized: "Done: \(event.title)")
         }
         return HStack(spacing: 12) {
             Text(undoProblem ?? done).lineLimit(undoProblem == nil ? 1 : 3)
@@ -609,9 +611,11 @@ private struct MoveQuestion: ViewModifier {
             .confirmationDialog("Move \(move?.event.title ?? "") to \(time)?", isPresented: Binding { store.asking != nil } set: { if !$0 { store.asking = nil } },
                                 titleVisibility: .visible, presenting: move) { move in
                 Button(move.grip.repeats ? "Only this one" : "Move") { store.carryOut(move) }
-                if move.grip.repeats { Button("This and all later ones") { store.carryOut(move, andLater: true) } }
+                if move.canTakeLater(in: store.calendar) { Button("This and all later ones") { store.carryOut(move, andLater: true) } }
             } message: { move in
-                if move.grip.hasGuests { Text("The people invited will be told.") }
+                let guests = move.grip.hasGuests ? String(localized: "The people invited will be told.") : nil
+                let others = move.grip.repeats && !move.canTakeLater(in: store.calendar) ? String(localized: "To move the others too, open the event and choose Edit.") : nil
+                if guests != nil || others != nil { Text([guests, others].compactMap { $0 }.joined(separator: " ")) }
             }
             .alert("That didn't work", isPresented: Binding { store.problem != nil } set: { if !$0 { store.problem = nil } }, presenting: store.problem) { _ in
             } message: { Text($0) }
@@ -785,6 +789,12 @@ private struct CalendarKey: View {
 
     @ViewBuilder
     private func list(_ calendars: [EventCalendar], anyHidden: Bool) -> some View {
+        switches(calendars.filter { !$0.isList })
+        Section("Reminders") { switches(calendars.filter(\.isList)) }
+        if anyHidden { Button("Show all") { store.showAllCalendars() } }
+    }
+
+    private func switches(_ calendars: [EventCalendar]) -> some View {
         ForEach(calendars) { calendar in
             Toggle(isOn: Binding { !store.hiddenCalendars.contains(calendar.id) } set: { _ in Nudge.calendars.learnt(); store.toggle(calendar) }) {
                 Label { Text(calendar.title) } icon: {
@@ -793,7 +803,6 @@ private struct CalendarKey: View {
                 }
             }
         }
-        if anyHidden { Button("Show all") { store.showAllCalendars() } }
     }
 }
 

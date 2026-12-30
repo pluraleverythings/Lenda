@@ -17,7 +17,7 @@ final class CalendarStore: ObservableObject {
     @Published private(set) var lastError: String?
     /// What was done last, for as long as it can be undone.
     @Published private(set) var lastChange: Change?
-    enum Change: Equatable { case added(SavedEvent), moved(Move) }
+    enum Change: Equatable { case added(SavedEvent), moved(Move), ticked(DayEvent) }
     var lastAdded: SavedEvent? { if case .added(let saved) = lastChange { saved } else { nil } }
     /// An event dropped on another time, while it is asked what that is to do.
     @Published var asking: Move?
@@ -25,6 +25,9 @@ final class CalendarStore: ObservableObject {
     @Published var problem: String?
     /// The event being written, to be sketched on its day.
     @Published var outline: Outline?
+    /// An event is being written, wherever it is to go. Nothing else changes meanwhile, because there
+    /// is no place for its Undo. Not published: it is asked when something is opened or picked up.
+    var isWriting = false
     /// Where on the screen that event is: in its panel, and sketched on the dials. Not published,
     /// because nothing is drawn from it until it is added.
     var places: [Place: CGRect] = [:]
@@ -117,6 +120,9 @@ final class CalendarStore: ObservableObject {
         guard access == .granted else { return }
         source.refresh()
         invalidate()
+        guard settings.bool(forKey: "showsReminders") else { return }
+        showsReminders = await source.showReminders(true, asking: false)    // may have been taken back since
+        invalidate()
     }
 
     func dayChanged() {
@@ -141,7 +147,7 @@ final class CalendarStore: ObservableObject {
     /// calendar that was hidden and has since gone from the phone hides nothing.
     var knowledge: Knowledge {
         if let known { return known }
-        let result: Knowledge = !hiddenCalendars.isEmpty && calendars.contains { hiddenCalendars.contains($0.id) } ? .some : .all
+        let result: Knowledge = !hiddenCalendars.isEmpty && calendars.contains { !$0.isList && hiddenCalendars.contains($0.id) } ? .some : .all
         known = result
         return result
     }
@@ -182,6 +188,8 @@ final class CalendarStore: ObservableObject {
             if let broughtOut { hiddenCalendars.insert(broughtOut) }
         case .moved(let move):
             _ = try source.move(event: move.id, start: move.slot.start, to: Slot(start: move.event.start, end: move.event.end), andLater: move.andLater)
+        case .ticked(let event):
+            try source.untick(reminder: event.sourceID)
         case nil: return
         }
         lastChange = nil
@@ -192,18 +200,40 @@ final class CalendarStore: ObservableObject {
 
     /// To be finished on the provider's screen.
     func editor(for event: NewEvent, close: @escaping (Bool) -> Void) -> UIViewController? {
-        source.editor(for: event) { [weak self] isSaved in
-            if isSaved {
-                self?.hiddenCalendars.remove(event.calendarID)
+        source.editor(for: event) { [weak self] calendar in
+            if let calendar {
+                self?.hiddenCalendars.remove(calendar)
                 self?.invalidate()
             }
-            close(isSaved)
+            close(calendar != nil)
         }
     }
 
     func duplicate(_ event: DayEvent) {
         copied = source.copy(ofEvent: event.sourceID, start: event.start)
         if copied == nil { problem = CalendarWriteError.notFound.localizedDescription }
+    }
+
+    // MARK: - Reminders
+
+    @Published private(set) var showsReminders = false
+
+    /// Returns false when they may not be read.
+    func showReminders(_ isOn: Bool) async -> Bool {
+        showsReminders = await source.showReminders(isOn, asking: true)
+        settings.set(showsReminders, forKey: "showsReminders")
+        invalidate()
+        return showsReminders == isOn
+    }
+
+    func tick(_ event: DayEvent) {
+        do {
+            try source.tick(reminder: event.sourceID, due: event.reminder?.overdue ?? event.start)
+            lastChange = .ticked(event)
+        } catch {
+            problem = error.localizedDescription
+        }
+        invalidate()
     }
 
     // MARK: - Moving
@@ -215,18 +245,26 @@ final class CalendarStore: ObservableObject {
         var andLater = false
         /// What it is called once it has moved.
         var id: String
+
+        func canTakeLater(in calendar: Calendar) -> Bool {
+            switch grip.later {
+            case .no: false
+            case .atOtherHours: calendar.isDate(slot.start, inSameDayAs: event.start)
+            case .anywhere: true
+            }
+        }
     }
 
     /// Nil when it isn't one to pick up and drop at another time.
     func grip(on event: DayEvent) -> Grip? {
-        event.coversDay || event.startsEarlier ? nil : source.grip(onEvent: event.sourceID, start: event.start)
+        event.coversDay || event.startsEarlier || isWriting ? nil : source.grip(onEvent: event.sourceID, start: event.start)
     }
 
     /// At once, unless others would move or be told.
     func drop(_ event: DayEvent, at slot: Slot, _ grip: Grip) {
         guard slot.start != event.start else { return }
         let move = Move(event: event, slot: slot, grip: grip, id: event.sourceID)
-        if grip == Grip() { carryOut(move) } else { asking = move }
+        if grip.repeats || grip.hasGuests { asking = move } else { carryOut(move) }
     }
 
     func carryOut(_ move: Move, andLater: Bool = false) {
@@ -306,32 +344,35 @@ final class CalendarStore: ObservableObject {
     /// meanwhile doesn't wait for all of it.
     nonisolated private static func readIndex(of source: CalendarSource, from today: Date, calendar: Calendar,
                                               without hidden: Set<String>) async -> EventIndex? {
-        await read(-12..<24, of: source, from: today, calendar: calendar, without: hidden).map(EventIndex.init)
+        await read(-12..<24, of: source, from: today, calendar: calendar).map { EventIndex($0.filter { !hidden.contains($0.calendarID ?? "") }) }
     }
 
-    nonisolated private static func read(_ months: Range<Int>, of source: CalendarSource, from today: Date, calendar: Calendar,
-                                         without hidden: Set<String>) async -> [SourceEvent]? {
+    nonisolated private static func read(_ months: Range<Int>, of source: CalendarSource, from today: Date, calendar: Calendar) async -> [SourceEvent]? {
         var events: [SourceEvent] = []
         for month in stride(from: months.lowerBound, to: months.upperBound, by: 2) {
             guard !Task.isCancelled, let start = calendar.date(byAdding: .month, value: month, to: today),
                   let end = calendar.date(byAdding: .month, value: month + 2, to: today) else { return nil }
             events += source.events(from: start - 1, to: end)    // a second early, as for the days
         }
-        return events.withoutMirrored.filter { !hidden.contains($0.calendarID ?? "") }
+        return events.withoutMirrored
     }
 
     // MARK: - Invitations
 
     /// Those in the coming year that wait for an answer, soonest first. One that repeats counts once.
-    @Published private(set) var invitations: [DayEvent] = []
+    var invitations: [DayEvent] { asked.filter { !hiddenCalendars.contains($0.calendarID ?? "") }.compactMap(onItsDay) }
+    /// Hidden calendars included, so that switching one reads nothing.
+    @Published private var asked: [SourceEvent] = []
 
     func readInvitations() async {
-        guard access == .granted, let events = await Self.read(0..<12, of: source, from: today, calendar: calendar, without: hiddenCalendars) else { return }
+        guard access == .granted, let events = await Self.read(0..<12, of: source, from: today, calendar: calendar) else { return }
         var series = Set<String>()
-        let found = events.filter { $0.askedBy != nil && $0.end > now() }.sorted { $0.start < $1.start }
-            .filter { series.insert($0.series).inserted }
-            .compactMap { event in calendar.dateInterval(of: .day, for: event.start).flatMap { DayEvent.project(event, onto: $0) } }
-        if found != invitations { invitations = found }
+        let found = events.filter { $0.askedBy != nil && $0.end > now() }.sorted { $0.start < $1.start }.filter { series.insert($0.series).inserted }
+        if found != asked { asked = found }
+    }
+
+    private func onItsDay(_ event: SourceEvent) -> DayEvent? {
+        calendar.dateInterval(of: .day, for: event.start).flatMap { DayEvent.project(event, onto: $0) }
     }
 
     // MARK: - Weeks

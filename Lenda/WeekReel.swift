@@ -180,7 +180,7 @@ private struct WeekPage: View {
                         for (event, bar) in shape.bars {
                             let isWritten = bar.height > WeekShape.thin
                             let line = isWritten ? CGRect(x: bar.minX, y: bar.maxY - 2, width: bar.width, height: 2) : bar
-                            context.fill(Path(roundedRect: line, cornerRadius: 1), with: .color(event.color.opacity(event.end <= now ? 0.5 : 1)))
+                            context.fill(Path(roundedRect: line, cornerRadius: 1), with: .color(event.color.opacity(event.isOver(at: now) ? 0.5 : 1)))
                             // In grey, because what has an hour comes first.
                             if isWritten { context.write(event.title, titleSize, in: CGRect(x: bar.minX + 1, y: bar.minY, width: bar.width - 1, height: bar.height - 2), DR.inkSecondary) }
                         }
@@ -476,11 +476,22 @@ struct EventFinder: View {
     @State private var rest: CGPoint?
     @State private var isSketching = false
     /// What was picked up.
-    @State private var held: (event: DayEvent, offset: CGFloat, grip: Grip)?
+    @State private var held: Held?
+
+    struct Held {
+        let event: DayEvent, grip: Grip
+        let from: CGPoint
+        /// How far that is from the event's top.
+        let offset: CGFloat
+        /// It stays put until the finger clearly moves, or one that only reads its name would move it.
+        private(set) var isLoose = false
+
+        mutating func follow(_ finger: CGPoint) { if hypot(finger.x - from.x, finger.y - from.y) > 10 { isLoose = true } }
+    }
 
     private func found(_ height: CGFloat) -> Found? {
         guard let finger else { return nil }
-        if let held { return move(held.event, finger, held.offset, height) }
+        if let held { return move(held.event, held.isLoose ? finger : held.from, held.offset, height) }
         return isSketching ? sketch(finger, height) : find(finger, height)
     }
 
@@ -490,11 +501,12 @@ struct EventFinder: View {
             TouchReader(tapped: { tapped($0, proxy.size.height) }, held: { point in
                 if finger == nil { rest = point }
                 if let from = rest, point.map({ hypot($0.x - from.x, $0.y - from.y) > 8 }) ?? true { rest = nil }
+                if let point { held?.follow(point) }
                 finger = point
                 if point == nil { (isSketching, held) = (false, nil) }
             }, lifted: {
                 if let slot = found?.slot { store.wanted = slot }
-                if let held, case .moved(let event, let slot, _) = found { store.drop(event, at: slot, held.grip) }
+                if let held, held.isLoose, case .moved(let event, let slot, _) = found { store.drop(event, at: slot, held.grip) }
             })
                 .frame(width: width)
                 .task(id: rest) {
@@ -502,7 +514,7 @@ struct EventFinder: View {
                     try? await Task.sleep(for: .seconds(0.45))
                     guard self.rest == rest else { return }
                     guard case .event(let event, let frame) = find(rest, proxy.size.height) else { return isSketching = true }
-                    if let grip = store.grip(on: event) { held = (event, rest.y - frame.minY, grip) }
+                    if let grip = store.grip(on: event) { held = Held(event: event, grip: grip, from: rest, offset: rest.y - frame.minY) }
                 }
                 .overlay(alignment: .topLeading) {
                     if let found {
@@ -652,7 +664,7 @@ private struct WrittenDay: View {
             .accessibilityHint("Opens the day")
 
             if !wholeDay.isEmpty {
-                WholeDayBadges(events: wholeDay, size: .plain) { $0.end <= now }
+                WholeDayBadges(events: wholeDay, size: .plain) { $0.isOver(at: now) }
             }
             let upcoming = isToday ? timed.first { $0.start > now }?.id : nil
             ForEach(timed) { event in
@@ -666,7 +678,7 @@ private struct WrittenDay: View {
     private var marker: some View { NowMarker(now: now).id(NowMarker.anchorID) }
 
     private func line(_ event: DayEvent) -> some View {
-        let isPast = event.end <= now
+        let isPast = event.isOver(at: now)
         let isNext = event.id == next?.id
         return EventButton(event: event, relation: event.relation(to: now, next: next), gap: Self.gap) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {

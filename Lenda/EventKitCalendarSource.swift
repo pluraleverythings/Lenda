@@ -11,7 +11,11 @@ final class EventKitCalendarSource: CalendarSource {
     init() {
         observer = NotificationCenter.default.addObserver(
             forName: .EKEventStoreChanged, object: store, queue: .main
-        ) { [weak self] _ in self?.onChange?() }
+        ) { [weak self] _ in
+            guard let self else { return }
+            onChange?()
+            if showsReminders { Task { @MainActor in if await self.readReminders() { self.onChange?() } } }
+        }
     }
 
     deinit {
@@ -36,8 +40,9 @@ final class EventKitCalendarSource: CalendarSource {
         // quietly skips some subscribed/remote calendars in mixed setups.
         // Enumerate every event-type calendar the app has access to and pass
         // the explicit list so nothing gets dropped.
+        let due = reminders.filter { $0.start < end && $0.end > start }
         let calendars = store.calendars(for: .event)
-        guard !calendars.isEmpty else { return [] }
+        guard !calendars.isEmpty else { return due }
 
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
         return store.events(matching: predicate).map { ek in
@@ -57,12 +62,95 @@ final class EventKitCalendarSource: CalendarSource {
                 isOff: ek.status == .canceled || answer == .declined,
                 askedBy: answer == .pending && ek.organizer?.isCurrentUser != true ? ek.organizer?.name ?? "" : nil
             )
-        }
+        } + due
     }
 
     var calendars: [EventCalendar] {
-        store.calendars(for: .event).map(EventCalendar.init)
-            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        func sorted(_ calendars: [EKCalendar]) -> [EventCalendar] {
+            calendars.map(EventCalendar.init).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        }
+        return sorted(store.calendars(for: .event)) + (showsReminders ? sorted(store.calendars(for: .reminder)) : [])
+    }
+
+    // MARK: - Reminders
+
+    private var showsReminders = false
+    /// Those still to do that have a date. They can't be read while someone waits, so they are kept.
+    private var kept: [Due] = []
+    /// Events are also read off the main thread.
+    private let lock = NSLock()
+
+    private struct Due: Equatable {
+        let id, title: String
+        /// Not as a date, which would be another day in another time zone.
+        let when: DateComponents
+        let list: EventCalendar
+
+        var date: Date? { when.dueDate(in: .current) }
+    }
+
+    /// Made anew each time, because what is overdue moves along with today.
+    private var reminders: [SourceEvent] {
+        lock.withLock { kept }.compactMap { due in
+            due.date.map { SourceEvent(reminder: due.id, title: due.title, due: $0, hasTime: due.when.hour != nil, list: due.list, now: .now, calendar: .current) }
+        }
+    }
+
+    @MainActor func showReminders(_ isOn: Bool, asking: Bool) async -> Bool {
+        var isAllowed = EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+        if isOn, !isAllowed, asking { isAllowed = (try? await store.requestFullAccessToReminders()) ?? false }
+        showsReminders = isOn && isAllowed
+        if showsReminders { _ = await readReminders() } else { lock.withLock { kept = [] } }
+        return showsReminders
+    }
+
+    /// Returns whether anything is different.
+    @MainActor private func readReminders() async -> Bool {
+        let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
+        let found: [Due]? = await withCheckedContinuation { done in
+            store.fetchReminders(matching: predicate) { reminders in
+                done.resume(returning: reminders?.compactMap { reminder in
+                    guard let due = reminder.dueDateComponents, let list = reminder.calendar else { return nil }
+                    return Due(id: reminder.calendarItemIdentifier, title: reminder.title.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 } ?? "(No title)", when: due, list: EventCalendar(list))
+                })
+            }
+        }
+        return lock.withLock {
+            guard showsReminders, let found, kept != found else { return false }
+            kept = found
+            return true
+        }
+    }
+
+    /// The dates of the one ticked last. One that repeats goes on to its next.
+    private var ticked: (id: String, start: DateComponents?, due: DateComponents?, alarms: [EKAlarm]?)?
+
+    func tick(reminder id: String, due: Date) throws {
+        guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder, !reminder.isCompleted,
+              reminder.dueDateComponents?.dueDate(in: .current) == due else { throw CalendarWriteError.notFound }
+        let before = (id, reminder.startDateComponents, reminder.dueDateComponents, reminder.alarms?.compactMap { $0.copy() as? EKAlarm })
+        reminder.isCompleted = true
+        try save(reminder)
+        ticked = before
+        lock.withLock { kept.removeAll { $0.id == id } }    // the next one follows with the store's notice
+    }
+
+    func untick(reminder id: String) throws {
+        guard let ticked, ticked.id == id, let reminder = store.calendarItem(withIdentifier: id) as? EKReminder else { throw CalendarWriteError.notFound }
+        reminder.isCompleted = false
+        if reminder.dueDateComponents != ticked.due {
+            reminder.startDateComponents = ticked.start
+            reminder.dueDateComponents = ticked.due
+            reminder.alarms = ticked.alarms
+        }
+        try save(reminder)
+    }
+
+    private func save(_ reminder: EKReminder) throws {
+        do { try store.save(reminder, commit: true) } catch {
+            reminder.reset()
+            throw error
+        }
     }
 
     var writableCalendars: [EventCalendar] {
@@ -91,7 +179,7 @@ final class EventKitCalendarSource: CalendarSource {
         return SavedEvent(id: event.eventIdentifier, event: new)
     }
 
-    func editor(for new: NewEvent, close: @escaping (Bool) -> Void) -> UIViewController? {
+    func editor(for new: NewEvent, close: @escaping (String?) -> Void) -> UIViewController? {
         (try? make(new)).map { NewEventScreen(event: $0, store: store, close: close) }
     }
 
@@ -103,7 +191,7 @@ final class EventKitCalendarSource: CalendarSource {
     }
 
     private static func alerts(of event: EKEvent) -> [Int] {
-        event.alarms?.filter { $0.absoluteDate == nil }.map { Int(-$0.relativeOffset / 60) } ?? []
+        event.alarms?.filter { $0.absoluteDate == nil && $0.structuredLocation == nil }.map { Int(-$0.relativeOffset / 60) } ?? []
     }
 
     private func make(_ new: NewEvent) throws -> EKEvent {
@@ -140,7 +228,16 @@ final class EventKitCalendarSource: CalendarSource {
     func grip(onEvent id: String, start: Date) -> Grip? {
         guard let event = find(id, start), event.calendar?.allowsContentModifications == true,
               event.organizer?.isCurrentUser ?? true else { return nil }
-        return Grip(repeats: event.hasRecurrenceRules || event.isDetached, hasGuests: event.hasAttendees)
+        return Grip(repeats: event.hasRecurrenceRules || event.isDetached, later: Self.later(isDetached: event.isDetached, rules: event.recurrenceRules ?? [], isHere: event.timeZone.map { $0.secondsFromGMT(for: start) == TimeZone.current.secondsFromGMT(for: start) } ?? true),
+                    hasGuests: event.hasAttendees)
+    }
+
+    /// As tried out on iOS 26: moved past the date it ends on, a series loses its last ones for good.
+    /// One that was changed by itself doesn't lead the others, and of several weekdays they collide.
+    /// In another time zone the same day here can be two there.
+    static func later(isDetached: Bool, rules: [EKRecurrenceRule], isHere: Bool) -> Grip.Later {
+        guard !isDetached, isHere, rules.count == 1, rules[0].recurrenceEnd?.endDate == nil else { return .no }
+        return rules[0].frequency == .weekly && rules[0].daysOfTheWeek?.count ?? 1 <= 1 ? .anywhere : .atOtherHours
     }
 
     func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String {
@@ -188,6 +285,6 @@ private extension EKRecurrenceRule {
 
 private extension EventCalendar {
     init(_ calendar: EKCalendar) {
-        self.init(id: calendar.calendarIdentifier, title: calendar.title, cgColor: calendar.cgColor)
+        self.init(id: calendar.calendarIdentifier, title: calendar.title, cgColor: calendar.cgColor, isList: calendar.allowedEntityTypes == .reminder)
     }
 }

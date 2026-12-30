@@ -4,20 +4,24 @@ import SwiftUI
 /// they touch. `start` and `end` stay the event's real dates; `day` says which part of
 /// it this entry is about.
 struct DayEvent: Identifiable, Equatable {
-    let sourceID: String
-    let title: String
+    private(set) var sourceID: String
+    private(set) var title: String
     let start: Date
     let end: Date
     let day: DateInterval
-    let color: Color
+    private(set) var color: Color
     let isAllDay: Bool
     /// With any link shortened to its site.
     let location: String?
     /// The link in the location, such as a video call.
     let link: URL?
-    let calendarName: String?
+    private(set) var calendarName: String?
     /// Set on an invitation that waits for an answer.
     var askedBy: String?
+    /// Set on something to do.
+    var reminder: Reminder?
+    /// Those that this one stands for.
+    var bundled: [DayEvent] = []
 
     /// The same on every day the event touches. Repeats share an identifier, so the start
     /// is part of it.
@@ -48,7 +52,8 @@ struct DayEvent: Identifiable, Equatable {
             location: shortened(source.location),
             link: link,
             calendarName: source.calendarName,
-            askedBy: source.askedBy
+            askedBy: source.askedBy,
+            reminder: source.reminder
         )
     }
 
@@ -66,6 +71,9 @@ struct DayEvent: Identifiable, Equatable {
         link.host().map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
     }
 
+    /// Something to do isn't, however late, until it is done.
+    func isOver(at now: Date) -> Bool { end <= now && reminder == nil }
+
     var startsEarlier: Bool { start < day.start }
     /// Runs through the whole day, whether or not it was entered as all-day.
     var coversDay: Bool { isAllDay || (start <= day.start && end >= day.end) }
@@ -77,8 +85,16 @@ struct DayEvent: Identifiable, Equatable {
 
     // MARK: - Text
 
-    /// Its title, with a mark on one that waits for an answer.
-    var marked: Text { askedBy == nil ? Text(title) : Text("\(Image(systemName: "envelope")) \(title)") }
+    /// Its title, with a mark on one that waits for an answer or to be ticked.
+    var marked: Text {
+        let mark = reminder != nil ? "circle" : askedBy != nil ? "envelope" : nil
+        return mark.map { Text("\(Image(systemName: $0)) \(title)") } ?? Text(title)
+    }
+
+    /// Nil on an event.
+    var dueText: String? {
+        reminder.map { $0.overdue.map { String(localized: "Reminder, due since \($0.formatted(.dateTime.day().month(.abbreviated)))") } ?? String(localized: "Reminder") }
+    }
 
     var invitation: String? {
         askedBy.map { $0.isEmpty ? String(localized: "Not answered yet") : String(localized: "\($0) invited you, not answered yet") }
@@ -96,12 +112,12 @@ struct DayEvent: Identifiable, Equatable {
 
     /// In words, whether it is over or what comes next.
     func relation(to now: Date, next: DayEvent?) -> String? {
-        id == next?.id ? String(localized: "next, \(wait(from: now))") : end <= now ? String(localized: "past") : nil
+        id == next?.id ? String(localized: "next, \(wait(from: now))") : isOver(at: now) ? String(localized: "past") : nil
     }
 
     /// All of it in one breath.
     func spoken(_ relation: String? = nil) -> String {
-        [title, timeText(), relation, invitation, location, calendarName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        [title, timeText(), relation, invitation, dueText, location, calendarName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     /// For detail views: `timeText`, or the full span when it runs over several days.
@@ -123,6 +139,18 @@ struct DayEvent: Identifiable, Equatable {
     var detailText: String? {
         let parts = [endText, location].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+extension DayEvent {
+    /// Reminders that are overdue, as one.
+    init(bundling overdue: [DayEvent]) {
+        self = overdue[0]
+        sourceID = "overdue"
+        title = String(localized: "\(overdue.count) overdue")
+        color = DR.inkSecondary
+        calendarName = nil
+        bundled = overdue.sorted { ($0.reminder?.overdue ?? $0.start) < ($1.reminder?.overdue ?? $1.start) }
     }
 }
 

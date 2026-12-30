@@ -19,10 +19,36 @@ struct SourceEvent: Equatable {
     var isOff = false
     /// Set on an invitation that waits for an answer: who sent it, or nothing if that isn't known.
     var askedBy: String?
+    /// Set on something to do, which takes no time.
+    var reminder: Reminder?
 
     /// The same for every time of a repeating event. EventKit adds the original date to the
     /// identifier of one that was changed by itself.
     var series: String { id.components(separatedBy: "/RID=")[0] }
+}
+
+struct Reminder: Equatable {
+    /// When it was due, if that was before today.
+    var overdue: Date?
+}
+
+extension DateComponents {
+    /// A day is that day wherever the phone is. An hour may be one of another time zone.
+    func dueDate(in calendar: Calendar) -> Date? {
+        hour == nil ? calendar.date(from: DateComponents(year: year, month: month, day: day)) : (self.calendar ?? calendar).date(from: self)
+    }
+}
+
+extension SourceEvent {
+    /// Something to do is on the day it is due, or on today once that has gone by. With an hour it is
+    /// a moment on that day.
+    init(reminder id: String, title: String, due: Date, hasTime: Bool, list: EventCalendar, now: Date, calendar: Calendar) {
+        let today = calendar.startOfDay(for: now), isOverdue = due < today, hasTime = hasTime && !isOverdue
+        let start = isOverdue ? today : hasTime ? due : calendar.startOfDay(for: due)
+        self.init(id: id, title: title, start: start, end: hasTime ? start : calendar.date(byAdding: .day, value: 1, to: start) ?? start,
+                  isAllDay: !hasTime, location: nil, calendarID: list.id, calendarName: list.title, cgColor: list.cgColor, isReadOnly: false,
+                  reminder: Reminder(overdue: isOverdue ? due : nil))
+    }
 }
 
 /// Calendars can be shared or published as availability only. Next to the calendar they
@@ -121,8 +147,11 @@ struct SavedEvent: Equatable {
 
 /// What moving an event would do besides.
 struct Grip: Equatable {
+    enum Later { case no, atOtherHours, anywhere }
     /// There are others like it.
     var repeats = false
+    /// Where the ones after it can go along without any being lost.
+    var later = Later.no
     /// They are told.
     var hasGuests = false
 }
@@ -131,6 +160,8 @@ struct EventCalendar: Identifiable, Equatable {
     let id: String
     let title: String
     let cgColor: CGColor?
+    /// Of reminders.
+    var isList = false
 }
 
 enum CalendarWriteError: LocalizedError {
@@ -167,11 +198,18 @@ protocol CalendarSource: AnyObject {
     func grip(onEvent id: String, start: Date) -> Grip?
     /// Moves that one, and all after it if asked. Returns what it is called from then on.
     func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String
+    /// Whether reminders are among the events from now on, and their lists among the calendars. Asks
+    /// for them only if told to.
+    func showReminders(_ isOn: Bool, asking: Bool) async -> Bool
+    /// The one that was due then, because a repeating one keeps its identifier.
+    func tick(reminder id: String, due: Date) throws
+    /// Takes back the last tick.
+    func untick(reminder id: String) throws
     /// What a new event like that one would be.
     func copy(ofEvent id: String, start: Date) -> NewEvent?
     /// The provider's own screen to finish a new event on, with what an app can't set, such as
-    /// guests. Closes with whether it was saved.
-    func editor(for event: NewEvent, close: @escaping (Bool) -> Void) -> UIViewController?
+    /// guests. Closes with the calendar it was saved to, if it was.
+    func editor(for event: NewEvent, close: @escaping (String?) -> Void) -> UIViewController?
     /// The provider's own screen for an event, to read all of it, change it or answer it.
     /// `start` tells the repeats of one event apart. Nil if it isn't there any more.
     func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController?
@@ -179,8 +217,11 @@ protocol CalendarSource: AnyObject {
 
 extension CalendarSource {
     var hasToAsk: Bool { false }
+    func showReminders(_ isOn: Bool, asking: Bool) async -> Bool { false }
+    func tick(reminder id: String, due: Date) throws { throw CalendarWriteError.notFound }
+    func untick(reminder id: String) throws { throw CalendarWriteError.notFound }
     func copy(ofEvent id: String, start: Date) -> NewEvent? { nil }
-    func editor(for event: NewEvent, close: @escaping (Bool) -> Void) -> UIViewController? { nil }
+    func editor(for event: NewEvent, close: @escaping (String?) -> Void) -> UIViewController? { nil }
     func grip(onEvent id: String, start: Date) -> Grip? { nil }
     func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String { throw CalendarWriteError.notFound }
     func usualAlerts(in calendarID: String, isAllDay: Bool) -> [Int] { [] }

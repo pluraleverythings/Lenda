@@ -180,7 +180,7 @@ private struct HitLine: View {
     }
 
     private func line(_ event: DayEvent) -> some View {
-        let isPast = event.end <= now
+        let isPast = event.isOver(at: now)
         // How long it goes on, when that is for days.
         let span = event.end.timeIntervalSince(event.start) > 86_400 && event.spanText != event.timeText() ? event.spanText : nil
         let repeats = hit.repeats ? String(localized: "Repeats") : nil

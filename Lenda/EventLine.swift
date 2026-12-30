@@ -98,7 +98,7 @@ struct EventLine: View {
 
     private var event: DayEvent { row.event }
     private var stacked: Bool { typeSize.isAccessibilitySize }
-    private var isPast: Bool { event.end <= now }
+    private var isPast: Bool { event.isOver(at: now) }
 
     var body: some View {
         EventButton(event: event, relation: [isPast ? String(localized: "past") : nil, row.relationText].compactMap { $0 }.joined(separator: ", "), gap: BadgeSize.featured.lineSpacing) {
@@ -148,7 +148,7 @@ struct EventLine: View {
         ZStack(alignment: .topLeading) {
             ForEach(row.underlying) { under in
                 shape(under.event, level: under.level, joinsAbove: true, continues: under.continues,
-                      isPast: under.event.end <= now,
+                      isPast: under.event.isOver(at: now),
                       // Stops short when it ends first, so the badge on top hangs over it.
                       height: under.event.end < event.end ? 0.6 : 1)
             }
@@ -221,6 +221,8 @@ struct EventDetail: ViewModifier {
         }
     }
 
+    private var isWriting: Bool { store.isWriting }
+
     private func leave(for next: @escaping () -> Void) {
         self.next = next
         event = nil
@@ -240,14 +242,44 @@ struct EventDetail: ViewModifier {
         .overlay(alignment: .top) { DR.rule.frame(height: DR.hairline) }
     }
 
+    private func key(_ title: LocalizedStringKey, press: @escaping () -> Void) -> some View {
+        Button { leave(for: press) } label: {
+            Text(title).fontWeight(.medium).foregroundStyle(DR.accentInk)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .top) { DR.rule.frame(height: DR.hairline) }
+    }
+
+    /// One of several, ticked by its circle.
+    private func tickLine(_ event: DayEvent) -> some View {
+        Button { leave { store.tick(event) } } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "circle").foregroundStyle(event.color)
+                Text(event.title).foregroundStyle(DR.ink)
+                Spacer(minLength: 8)
+                if let due = event.reminder?.overdue { Text(due.formatted(.dateTime.day().month(.abbreviated))) }
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isWriting)
+        .overlay(alignment: .top) { DR.rule.frame(height: DR.hairline) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(event.spoken())
+        .accessibilityHint("Marks it as done")
+        .accessibilityAddTraits(.isButton)
+    }
+
     private func detail(_ event: DayEvent) -> some View {
         let open = { leave { store.open(event) } }
         // Scrolls when there is more than the space beside the event can show.
         return ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Text(event.title).font(DR.type(.headline, .semibold)).foregroundStyle(DR.ink)
-                Text(event.spanText).foregroundStyle(DR.ink)
+                if event.reminder == nil || !event.isAllDay { Text(event.spanText).foregroundStyle(DR.ink) }
                 if let invitation = event.invitation { Text(invitation).foregroundStyle(DR.accentInk) }
+                if event.bundled.isEmpty, let due = event.dueText { Text(due).foregroundStyle(event.reminder?.overdue == nil ? DR.inkSecondary : DR.accentInk) }
                 if let location = event.location { Text(location) }
                 if let link = event.link, let site = DayEvent.site(link) {
                     Link("Open \(site)", destination: link).foregroundStyle(DR.accentInk).multilineTextAlignment(.leading)
@@ -258,17 +290,20 @@ struct EventDetail: ViewModifier {
                         Text(calendar)
                     }
                 }
-                openKey(open)
-                .accessibilityHint("Opens the whole event")
-                .padding(.top, 4)
-                Button { leave { store.duplicate(event) } } label: {
-                    Text("Duplicate").fontWeight(.medium).foregroundStyle(DR.accentInk)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                if !event.bundled.isEmpty {
+                    VStack(spacing: 0) { ForEach(event.bundled) { tickLine($0) } }.padding(.bottom, -10)
+                } else if event.reminder != nil {
+                    if !isWriting { key("Mark as done") { store.tick(event) }.padding(.top, 4).padding(.bottom, -10) }
+                } else {
+                    openKey(open)
+                        .accessibilityHint("Opens the whole event")
+                        .padding(.top, 4).padding(.bottom, isWriting ? -10 : 0)
+                    if !isWriting {
+                        key("Duplicate") { store.duplicate(event) }
+                            .accessibilityHint("Adds another event like it")
+                            .padding(.top, -8).padding(.bottom, -10)
+                    }
                 }
-                .buttonStyle(.plain)
-                .overlay(alignment: .top) { DR.rule.frame(height: DR.hairline) }
-                .accessibilityHint("Adds another event like it")
-                .padding(.top, -8).padding(.bottom, -10)
             }
             .font(DR.type(.footnote)).foregroundStyle(DR.inkSecondary)
             .multilineTextAlignment(.leading)
@@ -277,7 +312,7 @@ struct EventDetail: ViewModifier {
             .frame(width: 300, alignment: .leading)
             // Anywhere on it will do; the button says so, and serves VoiceOver.
             .contentShape(Rectangle())
-            .onTapGesture(perform: open)
+            .onTapGesture { if event.reminder == nil { open() } }
         }
         .scrollBounceBehavior(.basedOnSize)
         .presentationCompactAdaptation(.popover)

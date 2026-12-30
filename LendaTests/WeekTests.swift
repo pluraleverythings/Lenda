@@ -125,6 +125,17 @@ final class WeekTests: XCTestCase {
         XCTAssertEqual(FreeTime.until(today: days([holiday])[0], later: days([holiday])[1...], calendar: calendar), "for two weeks")
     }
 
+    @MainActor func testAnEventPickedUp_staysPut_untilTheFingerClearlyMoves() {
+        let day = DateInterval(start: TestDate.date(), end: TestDate.date(day: 11))
+        let event = DayEvent.project(.make(start: TestDate.date(hour: 9), end: TestDate.date(hour: 10)), onto: day)!
+        var held = EventFinder.Held(event: event, grip: Grip(), from: CGPoint(x: 20, y: 50), offset: 3)
+        held.follow(CGPoint(x: 26, y: 57))
+        XCTAssertFalse(held.isLoose)
+        held.follow(CGPoint(x: 20, y: 61))
+        held.follow(CGPoint(x: 20, y: 52))
+        XCTAssertTrue(held.isLoose, "and then goes with it, by as little as it likes")
+    }
+
     func testAnEventPickedUp_goesByQuarters_andKeepsItsTimeInItsPlace() {
         let interval = DateInterval(start: TestDate.date(), end: TestDate.date(day: 11))
         let day = DayBucket(interval: interval, sources: [.make(start: TestDate.date(hour: 10, minute: 10), end: TestDate.date(hour: 11, minute: 40))])

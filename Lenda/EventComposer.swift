@@ -37,6 +37,7 @@ struct EventComposer: View {
     var body: some View {
         Panel(close: close) { content } footer: { keys }
         .onAppear {
+            store.isWriting = true
             if draft.copied != nil {
                 isPicking = true    // when is all that has to be new
                 showsNotes = !draft.notes.isEmpty
@@ -48,6 +49,7 @@ struct EventComposer: View {
         .onDisappear {
             voice.stop()
             store.outline = nil
+            store.isWriting = false
         }
         .onChange(of: outline, initial: true) { store.outline = $1 }
         .onChange(of: [draft.calendar?.id, "\(draft.slot.isAllDay)"], initial: true) {
@@ -340,7 +342,7 @@ struct EventComposer: View {
         if !draft.slot.isAllDay, hours > 12 { return String(localized: "That's \(Int(hours)) hours long.") }
         // Not with itself, once it was added and the panel is on its way out.
         guard !draft.slot.isAllDay, store.lastAdded == nil, let day = store.day(at: store.dayIndex(for: draft.slot.start)) else { return nil }
-        let clashes = day.timedEvents.filter { $0.start < draft.slot.end && $0.end > draft.slot.start }.map(\.title)
+        let clashes = day.timedEvents.filter { $0.reminder == nil && $0.start < draft.slot.end && $0.end > draft.slot.start }.map(\.title)
         return clashes.isEmpty ? nil : String(localized: "Overlaps \(clashes.formatted())")
     }
 

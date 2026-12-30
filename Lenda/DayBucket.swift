@@ -10,8 +10,8 @@ struct DayBucket: Identifiable, Equatable {
     var date: Date { interval.start }
     var events: [DayEvent] { allDayEvents + timedEvents }
     /// What takes time: also something with hours that runs right through the day, but not a
-    /// birthday or someone's holiday.
-    var busy: [DayEvent] { events.filter { !$0.isAllDay } }
+    /// birthday or someone's holiday, or something to do.
+    var busy: [DayEvent] { events.filter { !$0.isAllDay && $0.reminder == nil } }
 
     /// What each calendar takes of an eight-hour day, always in the same order. At most 1
     /// together.
@@ -27,11 +27,14 @@ struct DayBucket: Identifiable, Equatable {
         let events = sources
             .compactMap { DayEvent.project($0, onto: interval) }
             .sorted { ($0.start, $0.end, $0.title) < ($1.start, $1.end, $1.title) }
-        allDayEvents = events.filter(\.coversDay)
+        let overdue = events.filter { $0.reminder?.overdue != nil }
+        // A backlog would push the day itself off the page.
+        allDayEvents = events.filter(\.coversDay).filter { overdue.count <= 3 || $0.reminder?.overdue == nil }
+            + (overdue.count <= 3 ? [] : [DayEvent(bundling: overdue)])
         timedEvents = events.filter { !$0.coversDay }
 
         var shares: [Share] = []
-        for event in timedEvents.sorted(by: { ($0.calendarName ?? "") < ($1.calendarName ?? "") }) {
+        for event in timedEvents.filter({ $0.reminder == nil }).sorted(by: { ($0.calendarName ?? "") < ($1.calendarName ?? "") }) {
             let hours = min(event.end, interval.end).timeIntervalSince(max(event.start, interval.start)) / 3600
             let amount = max(0, hours) / 8
             // Calendars of one colour can't be told apart, so they count as one.

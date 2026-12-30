@@ -32,6 +32,7 @@ final class SampleCalendarSource: CalendarSource {
 
     init(now: Date, offset: Int = UserDefaults.standard.integer(forKey: "sampleOffset")) {
         self.offset = offset
+        self.now = now
         thisWeek = Calendar.current.dateInterval(of: .weekOfYear, for: now)!.start
     }
 
@@ -46,6 +47,7 @@ final class SampleCalendarSource: CalendarSource {
             result += events(inWeek: week)
             week = calendar.date(byAdding: .weekOfYear, value: 1, to: week)!
         }
+        if showsReminders { result += due.filter { !done.contains($0.id) } }
         return (result.map(moved) + added.map(moved)).filter { $0.start < end && $0.end > start }.map {
             var event = $0
             event.askedBy = ["Hiring debrief": "Priya Shah", "Lunch at Rosa's": ""][event.title]
@@ -53,11 +55,28 @@ final class SampleCalendarSource: CalendarSource {
         }
     }
 
+    // MARK: - Reminders
+
+    private let now: Date
+    private var showsReminders = false
+    private var done = Set<String>()
+    private static let list = EventCalendar(id: "list", title: "Errands", cgColor: CGColor(red: 0.85, green: 0.55, blue: 0.10, alpha: 1), isList: true)
+    private var due: [SourceEvent] {
+        let today = calendar.startOfDay(for: now)
+        return [("Renew passport", -18.0 * 24, false), ("Buy milk", 0, false), ("Book the vet", -24, false), ("Return the drill", -96, false), ("Pay the gas bill", -240, false), ("Call Mum", 17.5, true), ("Water the plants", 48, false)].map {
+            SourceEvent(reminder: $0, title: $0, due: today + $1 * 3600, hasTime: $2, list: Self.list, now: now, calendar: calendar)
+        }
+    }
+
+    func showReminders(_ isOn: Bool, asking: Bool) async -> Bool { showsReminders = isOn; return isOn }
+    func tick(reminder id: String, due: Date) throws { done.insert(id) }
+    func untick(reminder id: String) throws { done.remove(id) }
+
     // MARK: - Adding
 
     private var added: [SourceEvent] = []
 
-    var calendars: [EventCalendar] { writableCalendars + [EventCalendar(id: "Mirror", title: "Mirror", cgColor: Self.home)] }
+    var calendars: [EventCalendar] { writableCalendars + [EventCalendar(id: "Mirror", title: "Mirror", cgColor: Self.home)] + (showsReminders ? [Self.list] : []) }
     var writableCalendars: [EventCalendar] {
         [Self.home, Self.work, Self.family].map { EventCalendar(id: Self.name(of: $0), title: Self.name(of: $0), cgColor: $0) }
     }
@@ -88,7 +107,7 @@ final class SampleCalendarSource: CalendarSource {
         }
     }
 
-    func grip(onEvent id: String, start: Date) -> Grip? { Grip(repeats: id == "standup", hasGuests: id.hasPrefix("Design review")) }
+    func grip(onEvent id: String, start: Date) -> Grip? { Grip(repeats: id == "standup", later: id == "standup" ? .atOtherHours : .no, hasGuests: id.hasPrefix("Design review")) }
 
     /// Always just the one.
     func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String {

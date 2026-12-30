@@ -1,6 +1,10 @@
 import SwiftUI
 
 struct SettingsSheet: View {
+    @ObservedObject var store: CalendarStore
+    /// They were asked for, and iOS or the person said no.
+    @State private var isRefused = false
+    @Environment(\.openURL) private var openURL
     @AppStorage(Palette.key) private var palette = Palette.paper
     @AppStorage(Appearance.key) private var appearance = Appearance.system
     @Environment(\.dismiss) private var dismiss
@@ -35,6 +39,21 @@ struct SettingsSheet: View {
                         ForEach(Appearance.allCases) { Text($0.name) }
                     }
                     .pickerStyle(.segmented)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle(isOn: Binding { store.showsReminders } set: { isOn in Task { isRefused = await !store.showReminders(isOn) } }) {
+                        Text("Reminders on their days").font(DR.type(.body)).foregroundStyle(DR.ink)
+                    }
+                    .tint(DR.accentKey)
+                    if isRefused {
+                        Button {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                        } label: {
+                            Text("Lancetta may not see them. \(Text("Open Settings").fontWeight(.medium).foregroundStyle(DR.accentInk)) and allow Reminders.")
+                                .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                        }
+                        .font(DR.type(.footnote)).foregroundStyle(DR.inkSecondary)
+                    }
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Siri").font(DR.type(.subheadline)).foregroundStyle(DR.inkSecondary)

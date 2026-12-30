@@ -48,7 +48,8 @@ beside them, with the year in the corner.
 - **Or point at a time.** Rest a finger on an empty part of a dial, on a day or in the week, slide
   to the right quarter of an hour and let go. Then all that is left to write is what it is.
 - **Move an event** the same way: rest a finger on it on a dial until it lifts, slide it to another time, or in the
-  week to another day, and let go. Slide off the dial to leave it. One that repeats, or has guests, asks first. Undo puts it back.
+  week to another day, and let go. Slide off the dial to leave it. One that repeats, or has guests, asks first; the later ones can go
+  along where the system does that without losing any. Undo puts it back at its time.
   Invitations, and what is on a calendar you can't change, stay where they are.
 - **A week on one page.** The **week** key, or a swipe to the left, puts a dial per day side by
   side on one scale, over the whole screen, with whole-day events as lines across the days they
@@ -80,7 +81,12 @@ beside them, with the year in the corner.
   deleting, and answering an invitation, on the system's own screen, with all
   its keys in one row at the bottom. Tap **today's date** when it is on top for the words Siri says about it.
 - **Open invitations.** An envelope beside the knob counts those in the coming year that you haven't answered, and
-  opens a list of them. On their days they carry an envelope too.
+  opens a list of them. In the lists of their days they carry an envelope too.
+- **Reminders on their days**, once switched on in Settings. Those with a date stand among the events with a circle, and with an hour
+  also on the dial; what is overdue waits on today, as one
+  entry when that is more than three. They take no time, so a day can still be free. Tap one to mark it as done, and
+  Undo takes that back. Their lists are switched with the calendars. Those without a date are left out, and new ones are
+  made in Reminders.
 - **Ask Siri.** "Tell me about my day in Lancetta" says what is left of today, when you're free and
   how tomorrow starts. A locked phone asks to be unlocked first. The same words are there for a
   shortcut of your own.

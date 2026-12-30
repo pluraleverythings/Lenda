@@ -21,6 +21,8 @@ struct DayReport {
         let knowsFree = knowledge == .all && !today.busy.contains(where: \.coversDay)
 
         if let names = wholeDay(today) { says.append(String(localized: "All day: \(names).")) }
+        let toDo = today.events.filter { $0.reminder != nil && $0.start <= now }
+        if let names = names(toDo) { says.append(String(localized: "To do: \(names).")) }
         for event in current { says.append(String(localized: "Now: \(event.title), \(until(event)).")) }
         if let next = coming.first {
             let wait = Duration.seconds((next.start.timeIntervalSince(now) / 60).rounded(.up) * 60)
@@ -67,8 +69,10 @@ struct DayReport {
     }
 
     /// The first few. Birthdays and holidays can add up.
-    private func wholeDay(_ day: DayBucket) -> String? {
-        let titles = day.allDayEvents.map(\.title), more = titles.count - 3
+    private func wholeDay(_ day: DayBucket) -> String? { names(day.allDayEvents.filter { $0.reminder == nil }) }
+
+    private func names(_ events: [DayEvent]) -> String? {
+        let titles = events.map(\.title), more = titles.count - 3
         guard !titles.isEmpty else { return nil }
         return (titles.prefix(3) + (more > 0 ? [String(localized: "\(more) more")] : [])).formatted(.list(type: .and).locale(clock.locale))
     }

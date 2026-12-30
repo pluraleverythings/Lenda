@@ -60,7 +60,7 @@ struct DayDial: View, Equatable {
 
             let bands = Self.bands(of: day, on: strip, in: track)
             for (event, band) in bands {
-                let isOver = event.end <= now
+                let isOver = event.isOver(at: now)
                 // A light edge sets bands off from the scale and from each other.
                 dial.fill(Path(band.insetBy(dx: -CGFloat(size), dy: -CGFloat(size))), with: .color(DR.key))
                 dial.fill(Path(band), with: .color(event.color.opacity(isOver ? 0.5 : 1)))
@@ -70,7 +70,7 @@ struct DayDial: View, Equatable {
                 let ground = DR.key.resolve(in: context.environment)
                 for ((event, _), room) in zip(bands, Self.clear(bands.map(\.band))) {
                     let color = event.color.resolve(in: context.environment)
-                    let ink = DR.lettering(on: event.end <= now ? color.halfway(to: ground) : color)
+                    let ink = DR.lettering(on: event.isOver(at: now) ? color.halfway(to: ground) : color)
                     dial.write(event.title, titleSize, in: room, margin: room.width < 40 ? 3 : 4, ink)
                 }
             }

@@ -17,6 +17,8 @@ final class FakeCalendarSource: CalendarSource {
     private(set) var refreshCount = 0
     /// How often events were asked for.
     var queryCount = 0
+    /// How often everything else waited for them.
+    var blockingCount = 0
     private(set) var lastQueryWasOnMain = false
     /// Called in the middle of a query.
     var onQuery: (() -> Void)?
@@ -48,6 +50,12 @@ final class FakeCalendarSource: CalendarSource {
         events.removeAll { $0.id == saved.id }
     }
 
+    var allowsReminders = true
+    var ticked: [String] = []
+    func showReminders(_ isOn: Bool, asking: Bool) async -> Bool { isOn && allowsReminders }
+    func tick(reminder id: String, due: Date) throws { if let writeError { throw writeError } else { ticked.append(id) } }
+    func untick(reminder id: String) throws { ticked.removeAll { $0 == id } }
+
     var grip: Grip? = Grip()
     private(set) var moves: [(id: String, andLater: Bool)] = []
 
@@ -71,6 +79,7 @@ final class FakeCalendarSource: CalendarSource {
 
     func events(from start: Date, to end: Date) -> [SourceEvent] {
         queryCount += 1
+        if Thread.isMainThread { blockingCount += 1 }
         lastQueryWasOnMain = Thread.isMainThread
         onQuery?()
         return events.filter { $0.start < end && $0.end > start }
