@@ -563,7 +563,9 @@ private struct Tip: View {
             case .moved(let event, let slot, _):
                 Capsule().fill(event.color).frame(width: 4)
                 let day = event.day.contains(slot.start) ? "" : slot.start.formatted(.dateTime.weekday(.abbreviated).day()) + ", "
-                lines("\(day)\(slot.start.formatted(.clockTime))–\(slot.end.formatted(.clockTime))", event.title)
+                let time = "\(day)\(slot.start.formatted(.clockTime))–\(slot.end.formatted(.clockTime))"
+                // Picked up, or on its way.
+                if slot.start == event.start { lines(String(localized: "Move \(event.title)"), time) } else { lines(String(localized: "Move to \(time)"), event.title) }
             }
         }
         .dynamicTypeSize(...DR.largestLabel)

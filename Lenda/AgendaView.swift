@@ -608,10 +608,11 @@ private struct MoveQuestion: ViewModifier {
         let move = store.asking
         let time = move?.slot.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()) ?? ""
         content
-            .confirmationDialog("Move \(move?.event.title ?? "") to \(time)?", isPresented: Binding { store.asking != nil } set: { if !$0 { store.asking = nil } },
-                                titleVisibility: .visible, presenting: move) { move in
+            // Not a dialog, which points an arrow at what it is attached to: here the whole page.
+            .alert("Move \(move?.event.title ?? "") to \(time)?", isPresented: Binding { store.asking != nil } set: { if !$0 { store.asking = nil } }, presenting: move) { move in
                 Button(move.grip.repeats ? "Only this one" : "Move") { store.carryOut(move) }
                 if move.canTakeLater(in: store.calendar) { Button("This and all later ones") { store.carryOut(move, andLater: true) } }
+                Button("Cancel", role: .cancel) {}
             } message: { move in
                 let guests = move.grip.hasGuests ? String(localized: "The people invited will be told.") : nil
                 let others = move.grip.repeats && !move.canTakeLater(in: store.calendar) ? String(localized: "To move the others too, open the event and choose Edit.") : nil

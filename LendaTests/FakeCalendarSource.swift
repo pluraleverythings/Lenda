@@ -71,9 +71,12 @@ final class FakeCalendarSource: CalendarSource {
     }
 
     private(set) var opened: (id: String, start: Date)?
+    /// As the screen does, saying whether an answer was given.
+    private(set) var closeOpened: (Bool) -> Void = { _ in }
 
-    func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController? {
+    func screen(forEvent id: String, start: Date, close: @escaping (Bool) -> Void) -> UIViewController? {
         opened = (id, start)
+        closeOpened = close
         return UIViewController()
     }
 

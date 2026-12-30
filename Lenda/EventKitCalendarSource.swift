@@ -254,14 +254,16 @@ final class EventKitCalendarSource: CalendarSource {
         return Self.id(of: event)
     }
 
-    func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController? {
+    func screen(forEvent id: String, start: Date, close: @escaping (_ isAnswered: Bool) -> Void) -> UIViewController? {
         find(id, start).map { EventScreen(event: $0, close: close) }
     }
 
     /// Looking it up by identifier alone gives the first of a repeating event.
     private func find(_ id: String, _ start: Date) -> EKEvent? {
         let around = store.predicateForEvents(withStart: start - 1, end: start + 1, calendars: store.calendars(for: .event))
-        return store.events(matching: around).first { Self.id(of: $0) == id && $0.startDate == start }
+        let events = store.events(matching: around).filter { $0.startDate == start }
+        // It has another identifier once it was changed by itself, as by an answer to only this one.
+        return events.first { Self.id(of: $0) == id } ?? events.first { SourceEvent.series(of: Self.id(of: $0)) == SourceEvent.series(of: id) }
     }
 
     private static func id(of event: EKEvent) -> String { event.eventIdentifier ?? event.calendarItemIdentifier }

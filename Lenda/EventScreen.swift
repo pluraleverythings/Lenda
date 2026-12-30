@@ -19,11 +19,13 @@ final class EventScreen: UINavigationController, ObservableObject {
     }
 
     @Published private(set) var keys: [Key] = []
+    /// Those that answer an invitation.
+    var replies: [Key] { keys.filter { $0.view != nil && !$0.isDestructive } }
     private var closer: Closer?
     private var watches: [NSKeyValueObservation] = []
     private var takesBar = false
 
-    convenience init(event: EKEvent, close: @escaping () -> Void) {
+    convenience init(event: EKEvent, close: @escaping (_ isAnswered: Bool) -> Void) {
         let screen = Screen()
         screen.event = event
         screen.allowsEditing = true
@@ -90,11 +92,11 @@ final class EventScreen: UINavigationController, ObservableObject {
     /// Apart from the screen, because the system's holds on to its delegate and neither
     /// would ever go away.
     private final class Closer: NSObject, EKEventViewDelegate {
-        let close: () -> Void
-        init(close: @escaping () -> Void) { self.close = close }
+        let close: (Bool) -> Void
+        init(close: @escaping (Bool) -> Void) { self.close = close }
 
         /// Done, answered or deleted.
-        func eventViewController(_ controller: EKEventViewController, didCompleteWith action: EKEventViewAction) { close() }
+        func eventViewController(_ controller: EKEventViewController, didCompleteWith action: EKEventViewAction) { close(action == .responded) }
     }
 }
 
@@ -187,23 +189,52 @@ private struct EventKeys: View {
         }
     }
 
-    private var keys: some View {
-        ForEach(screen.keys) { key in
-            Button(action: key.press) {
-                Text(key.title)
-                    .font(DR.type(.subheadline, key.isChosen ? .bold : .medium))
-                    .foregroundStyle(key.isDestructive ? DR.error : key.isChosen ? DR.accentInk : DR.ink)
-                    .overlay(alignment: .bottom) { if key.isChosen { DR.accentInk.frame(height: 2).offset(y: 5) } }
-                    .frame(minWidth: 44, minHeight: 44)
-                    .lineLimit(1).fixedSize()
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!key.isEnabled)
-            .accessibilityAddTraits(key.isChosen ? .isSelected : [])
-            .background { if let view = key.view { Placed(view: view) } }
-            .frame(maxWidth: .infinity)
+    private var keys: some View { ForEach(screen.keys) { EventKey(key: $0).frame(maxWidth: .infinity) } }
+}
+
+/// The answers to an invitation, given without opening it. Only the system's screen can, so there is
+/// one out of sight, and these are its own keys: none shows that it doesn't have.
+struct ReplyKeys: View {
+    @ObservedObject var screen: EventScreen
+    let title: String
+
+    @State private var isLate = false
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) { keys.frame(maxWidth: .infinity) }
+            VStack(alignment: .leading, spacing: 0) { keys }
         }
+        // Kept free for them, unless none come.
+        .frame(maxWidth: .infinity, minHeight: isLate && screen.replies.isEmpty ? 0 : 44)
+        .task {
+            try? await Task.sleep(for: .seconds(5))
+            isLate = true
+        }
+        // It loads only when it is on the page.
+        .background { Hosted(controller: screen).frame(width: 1, height: 1).opacity(0.011).allowsHitTesting(false).accessibilityHidden(true) }
+    }
+
+    private var keys: some View { ForEach(screen.replies) { EventKey(key: $0).accessibilityLabel("\($0.title), \(title)") } }
+}
+
+private struct EventKey: View {
+    let key: EventScreen.Key
+
+    var body: some View {
+        Button(action: key.press) {
+            Text(key.title)
+                .font(DR.type(.subheadline, key.isChosen ? .bold : .medium))
+                .foregroundStyle(key.isDestructive ? DR.error : key.isChosen ? DR.accentInk : DR.ink)
+                .overlay(alignment: .bottom) { if key.isChosen { DR.accentInk.frame(height: 2).offset(y: 5) } }
+                .frame(minWidth: 44, minHeight: 44)
+                .lineLimit(1).fixedSize()
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!key.isEnabled)
+        .accessibilityAddTraits(key.isChosen ? .isSelected : [])
+        .background { if let view = key.view { Placed(view: view) } }
     }
 
     private struct Placed: UIViewRepresentable {

@@ -419,6 +419,19 @@ final class CalendarStoreTests: XCTestCase {
         XCTAssertEqual(store.invitations.map(\.title), ["Weekly", "Later"])
         XCTAssertEqual(store.invitations.map(\.invitation), ["Ana invited you, not answered yet", "Not answered yet"])
         XCTAssertFalse(source.lastQueryWasOnMain)
+
+        var closed = 0
+        let weekly = store.invitations[0]
+        _ = store.screen(for: weekly) { closed += 1 }
+        source.closeOpened(false)
+        XCTAssertEqual(store.invitations.count, 2, "only looked at")
+        source.closeOpened(true)
+        XCTAssertEqual(store.invitations.map(\.title), ["Later"], "at once")
+        XCTAssertEqual(store.answered, [weekly])
+        XCTAssertEqual(closed, 2)
+        source.events.removeAll { $0.title == "Later" }
+        await store.readInvitations()
+        XCTAssertEqual(store.answered, [weekly], "gone is not answered")
     }
 
     func test_aReminder_isOnItsDay_orTodayOnceOverdue_andTakesNoTime() {

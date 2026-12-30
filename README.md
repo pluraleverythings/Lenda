@@ -81,7 +81,7 @@ beside them, with the year in the corner.
   deleting, and answering an invitation, on the system's own screen, with all
   its keys in one row at the bottom. Tap **today's date** when it is on top for the words Siri says about it.
 - **Open invitations.** An envelope beside the knob counts those in the coming year that you haven't answered, and
-  opens a list of them. In the lists of their days they carry an envelope too.
+  opens a list of them, each with the system's own keys to accept, decline or say maybe. In the lists of their days they carry an envelope too.
 - **Reminders on their days**, once switched on in Settings. Those with a date stand among the events with a circle, and with an hour
   also on the dial; what is overdue waits on today, as one
   entry when that is more than three. They take no time, so a day can still be free. Tap one to mark it as done, and

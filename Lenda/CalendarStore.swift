@@ -290,7 +290,10 @@ final class CalendarStore: ObservableObject {
     func closeOpened() { opened = nil }
 
     func screen(for event: DayEvent, close: @escaping () -> Void) -> UIViewController? {
-        source.screen(forEvent: event.sourceID, start: event.start, close: close)
+        source.screen(forEvent: event.sourceID, start: event.start) { [weak self] isAnswered in
+            if isAnswered { self?.took(answerTo: event) }
+            close()
+        }
     }
 
     // MARK: - Days
@@ -369,6 +372,15 @@ final class CalendarStore: ObservableObject {
         var series = Set<String>()
         let found = events.filter { $0.askedBy != nil && $0.end > now() }.sorted { $0.start < $1.start }.filter { series.insert($0.series).inserted }
         if found != asked { asked = found }
+    }
+
+    /// Every answer given since the list of invitations was opened, the same event again when it was changed.
+    @Published private(set) var answered: [DayEvent] = []
+    func forgetAnswers() { answered = [] }
+
+    private func took(answerTo event: DayEvent) {
+        answered.append(event)
+        asked.removeAll { $0.id == event.sourceID }    // at once, until they are read again
     }
 
     private func onItsDay(_ event: SourceEvent) -> DayEvent? {

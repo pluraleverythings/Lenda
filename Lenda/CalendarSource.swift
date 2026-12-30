@@ -24,7 +24,8 @@ struct SourceEvent: Equatable {
 
     /// The same for every time of a repeating event. EventKit adds the original date to the
     /// identifier of one that was changed by itself.
-    var series: String { id.components(separatedBy: "/RID=")[0] }
+    var series: String { Self.series(of: id) }
+    static func series(of id: String) -> String { id.components(separatedBy: "/RID=")[0] }
 }
 
 struct Reminder: Equatable {
@@ -212,7 +213,7 @@ protocol CalendarSource: AnyObject {
     func editor(for event: NewEvent, close: @escaping (String?) -> Void) -> UIViewController?
     /// The provider's own screen for an event, to read all of it, change it or answer it.
     /// `start` tells the repeats of one event apart. Nil if it isn't there any more.
-    func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController?
+    func screen(forEvent id: String, start: Date, close: @escaping (_ isAnswered: Bool) -> Void) -> UIViewController?
 }
 
 extension CalendarSource {
@@ -225,5 +226,5 @@ extension CalendarSource {
     func grip(onEvent id: String, start: Date) -> Grip? { nil }
     func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String { throw CalendarWriteError.notFound }
     func usualAlerts(in calendarID: String, isAllDay: Bool) -> [Int] { [] }
-    func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController? { nil }
+    func screen(forEvent id: String, start: Date, close: @escaping (_ isAnswered: Bool) -> Void) -> UIViewController? { nil }
 }
