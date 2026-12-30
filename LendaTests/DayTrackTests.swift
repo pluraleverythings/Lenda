@@ -3,6 +3,19 @@ import XCTest
 @testable import Lenda
 
 final class DayTrackTests: XCTestCase {
+    func testASwipe_pullsTheKnobOutOrIn_orFollowsItsRim() {
+        func pull(_ x: CGFloat, _ y: CGFloat, at way: CGFloat) -> Bool? { Knob.pull(CGSize(width: x, height: y), from: Knob.point(way * Knob.quarter, 140)) }
+        for way in [0.35, 0.5, 0.9] {
+            XCTAssertEqual(pull(0, -20, at: way), true, "up at \(way)")
+            XCTAssertEqual(pull(0, 20, at: way), false, "down at \(way)")
+        }
+        XCTAssertEqual(pull(-15, -15, at: 0.5), true)
+        XCTAssertNil(pull(15, -15, at: 0.5))
+        XCTAssertNil(pull(-15, 15, at: 0.5))
+        XCTAssertNil(pull(20, 0, at: 0.95), "along the top")
+        XCTAssertNil(pull(0, -20, at: 0.05), "along the side")
+    }
+
     func testEnlarging_growsTheWholeKnob_andSpreadsItsDaysEvenly() {
         let rest = KnobZoom(at: 100), large = KnobZoom(amount: 1, at: 100)
         XCTAssertEqual(rest.at(days: 3), 100 + 3 * KnobZoom.spacing)

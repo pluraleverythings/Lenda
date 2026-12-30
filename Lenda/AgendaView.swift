@@ -190,6 +190,12 @@ struct AgendaView: View {
         .opacity(search == nil ? 1 : 0).allowsHitTesting(search == nil)
         .padding(.leading, 10)
         .padding(.trailing, Knob.outer + 4)
+                // Swiped, it is the knob that is meant, not a key on it.
+                .highPriorityGesture(DragGesture(minimumDistance: 24).onChanged { drag in    // more than a finger that holds + strays
+                    guard abs(drag.translation.height) > abs(drag.translation.width) else { return }
+                    let isUp = drag.translation.height < 0
+                    if isUp != reel.isZoomed { reel.isZoomed = isUp }
+                }, including: draft == nil ? .all : .subviews)
         .padding(.bottom, 8)
         .onChange(of: reel.topDay) { old, _ in
             if let added = store.lastAdded, old == store.dayIndex(for: added.event.slot.start) { store.forgetAdded() }

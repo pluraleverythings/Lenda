@@ -9,13 +9,13 @@ A paper agenda for iPhone.
 Lancetta writes your calendar out like a paper agenda: the hours of the day, and what's on
 beside them, with the year in the corner.
 
-- **The year** is on a knob in the corner under your thumb, with a tick per day, and the hours each calendar takes
-  stacked on it in its colour. The hand marks the day in focus, with its month on one side
+- **The year** is on a knob in the corner under your thumb, with a slice per day, and the hours each calendar takes
+  stacked in it in its colour. Weeks stand apart, and weekends are darker. The hand marks the day in focus, with its month on one side
   and the next on the other. Drag it to travel, throw it to let it
   run on and drop into a day, tap it to jump. Days, weeks, months and years each have their own
-  click; it runs ten years either way. Rest a finger on it and it
+  click; it runs ten years either way. Swipe up on it, or rest a finger on it, and it
   grows until its days are large enough to read; slide to pick one, with a click for each. It then stays large, so you can lift the finger and turn
-  or throw it on, until you touch something else.
+  or throw it on, until you swipe down on it or touch something else.
   Its cap has the + key and
   today's date, which takes you back to today.
 - **The day in focus is drawn large.** Its dial shows the hours to scale, free time left grey,

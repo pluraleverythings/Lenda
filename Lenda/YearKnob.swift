@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// The year on a knob, of which a quarter shows in the corner under the thumb: one tick per
-/// day round the rim, with the hours of each calendar stacked on it in colour, and a hand
+/// The year on a knob, of which a quarter shows in the corner under the thumb: one slice per
+/// day round the rim, with the hours of each calendar stacked in it in colour, and a hand
 /// that stays while the days pass under it. Drag to turn, throw to let it run, tap to jump.
 /// Under a finger that rests on it the knob grows until its days are large enough to read, and
-/// the finger picks one of them. It then stays large, to be turned and thrown on, until
+/// the finger picks one of them. A swipe up does so too, and one down makes it small again. It stays large, to be turned and thrown on, until
 /// something else is touched.
 struct YearKnob: View {
     @ObservedObject var store: CalendarStore
@@ -23,12 +23,26 @@ struct YearKnob: View {
     @State private var isTurning = false
     /// The hold that enlarged it goes on, and the finger points at days.
     @State private var isPicking = false
+    /// The swipe has made the knob large or small, and does nothing more.
+    @State private var isSpent = false
     /// The finger stopped the wheel, so lifting it again is no tap.
     @State private var hasCaught = false
     @State private var zoom = KnobZoom()
     @State private var clicks = Clicks()
 
     var body: some View {
+        dial
+            .accessibilityElement()
+            .accessibilityLabel("Year dial")
+            .accessibilityHint("Swipe up or down to move a week")
+            .accessibilityValue(store.date(at: reel.dialDay).formatted(date: .complete, time: .omitted))
+            .accessibilityAction(named: Text(reel.isZoomed ? "Make it small" : "Make it large")) { reel.isZoomed.toggle() }
+            .accessibilityAdjustableAction { direction in
+                reel.move(to: Double(reel.dialDay + (direction == .increment ? 7 : -7)))
+            }
+    }
+
+    private var dial: some View {
         KnobScale(store: store, reel: reel, zoom: zoom)
             .frame(width: Knob.box, height: Knob.box)
             .contentShape(.interaction, Knob.Face(radius: reel.isZoomed ? Knob.large : Knob.outer + 10))
@@ -37,11 +51,9 @@ struct YearKnob: View {
             .background { TouchWatcher { point, size in
                 if reel.isZoomed, hypot(size.width - point.x, size.height - point.y) > Knob.large { reel.isZoomed = false }
             }.allowsHitTesting(false) }    // it listens to the window, and must not cover the page
-            .onChange(of: reel.isZoomed) { _, isZoomed in
-                if !isZoomed { withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { zoom = KnobZoom() } }
-            }
-            .task(id: grip != nil && !isTurning) {
-                guard grip != nil, !isTurning, !reel.isZoomed else { return }
+            .onChange(of: reel.isZoomed) { _, isZoomed in resize(isZoomed) }
+            .task(id: grip != nil && !isTurning && !isSpent) {
+                guard grip != nil, !isTurning, !isSpent, !reel.isZoomed else { return }
                 try? await Task.sleep(for: .seconds(0.16))    // no longer than telling it from a tap or a turn takes
                 if !Task.isCancelled { enlarge() }
             }
@@ -49,13 +61,6 @@ struct YearKnob: View {
             .onChange(of: isTouched) { _, isTouched in if !isTouched { release() } }
             .onChange(of: reel.dialDay) { old, new in
                 if let notch = Notch.passed(from: old, to: new, of: notch) { clicks.play(notch, isChoice: reel.isZoomed) }
-            }
-            .accessibilityElement()
-            .accessibilityLabel("Year dial")
-            .accessibilityHint("Swipe up or down to move a week")
-            .accessibilityValue(store.date(at: reel.dialDay).formatted(date: .complete, time: .omitted))
-            .accessibilityAdjustableAction { direction in
-                reel.move(to: Double(reel.dialDay + (direction == .increment ? 7 : -7)))
             }
     }
 
@@ -70,11 +75,19 @@ struct YearKnob: View {
                     clicks.prepare()
                     return grip = (at, reel.dial)
                 }
+                if isSpent { return }
                 if isPicking {
                     point(at: at)
                 } else if isTurning {
                     reel.turn(to: grip.position - Double((at - grip.at) / zoom.spacing))
-                } else if abs(at - grip.at) > 4 {
+                } else if hypot(drag.translation.width, drag.translation.height) > 8 {
+                    // Up, the knob gets large, and down small again. Along the rim it turns.
+                    let pull = Knob.pull(drag.translation, from: drag.startLocation)
+                    if let isOut = pull, isOut != reel.isZoomed {
+                        isSpent = true
+                        reel.isZoomed = isOut
+                        return
+                    }
                     isTurning = true
                     reel.isHeld = true
                     self.grip = (at, reel.dial)    // start from here, without a jump
@@ -84,13 +97,19 @@ struct YearKnob: View {
                 if isTurning {
                     let speed = -Double(Knob.speed(drag.velocity, at: drag.location) / zoom.spacing)
                     release(as: Coast(from: reel.dial, speed: speed, in: reel.track.days, isLarge: reel.isZoomed))
-                } else if grip != nil, !hasCaught, !isPicking {
+                } else if grip != nil, !hasCaught, !isPicking, !isSpent {
                     let day = reel.track.clamp(position(under: Knob.along(drag.location)).rounded())
                     release()
                     if reduceMotion { reel.move(to: day) } else { reel.jump(to: day, taking: 0.35) }
                 }
                 release()    // a quick tap can be over before `isTouched` is seen to change
             }
+    }
+
+    private func resize(_ isLarge: Bool) {
+        withAnimation(reduceMotion ? nil : .snappy(duration: isLarge ? 0.18 : 0.3)) {
+            if isLarge { zoom.amount = 1 } else { zoom = KnobZoom() }
+        }
     }
 
     private func position(under at: CGFloat) -> Double {
@@ -129,6 +148,7 @@ struct YearKnob: View {
         guard grip != nil else { return }
         grip = nil
         isTurning = false
+        isSpent = false
         hasCaught = false
         isPicking = false
         if let coast, reduceMotion {
@@ -179,9 +199,9 @@ enum Knob {
     /// Room for the cap, then the rim.
     static let inner: CGFloat = 112, outer: CGFloat = 160
     /// Its size under a finger that rests on it.
-    static let large: CGFloat = 280
+    static let large: CGFloat = 360
     /// The square it is drawn in.
-    static let box: CGFloat = 300
+    static let box: CGFloat = 380
     /// Where on the rim distances along it are measured.
     private static let gauge: CGFloat = 136
     /// The way along what shows of it.
@@ -199,6 +219,26 @@ enum Knob {
     static func speed(_ velocity: CGSize, at point: CGPoint) -> CGFloat {
         let (x, y) = (box - point.x, box - point.y), radius = max(inner, hypot(x, y))
         return (velocity.width * y - velocity.height * x) / hypot(x, y) * gauge / radius
+    }
+
+    /// Whether a finger goes out from the centre or up, or else in or down. Nil if it follows the rim.
+    static func pull(_ way: CGSize, from point: CGPoint) -> Bool? {
+        let (x, y) = (box - point.x, box - point.y), radius = max(1, hypot(x, y))
+        let out = -(way.width * x + way.height * y) / radius, along = (way.width * y - way.height * x) / radius
+        if abs(out) > abs(along) { return out > 0 }
+        // Close to the bottom edge the rim itself goes up.
+        guard y / radius > 0.4, abs(way.height) > 2.2 * abs(way.width) else { return nil }
+        return way.height < 0
+    }
+
+    /// The part of the rim between two places along it, narrower towards the centre.
+    static func slice(from start: CGFloat, to end: CGFloat, inner: CGFloat, outer: CGFloat) -> Path {
+        let a = Angle(radians: Double.pi + Double(start / gauge)), b = Angle(radians: Double.pi + Double(end / gauge)), centre = CGPoint(x: box, y: box)
+        return Path { path in
+            path.addArc(center: centre, radius: outer, startAngle: a, endAngle: b, clockwise: false)
+            path.addArc(center: centre, radius: inner, startAngle: b, endAngle: a, clockwise: true)
+            path.closeSubpath()
+        }
     }
 
     static func isOnRim(_ point: CGPoint) -> Bool { hypot(box - point.x, box - point.y) >= inner }
@@ -291,7 +331,7 @@ struct KnobZoom: Equatable, Animatable {
     /// Halfway along what shows.
     static let needle = Knob.quarter / 2
     /// Along the rim per day, at rest and enlarged.
-    static let spacing: CGFloat = 4.5, largeSpacing: CGFloat = 33
+    static let spacing: CGFloat = 4.5, largeSpacing: CGFloat = 27
 
     /// From 0 to 1.
     var amount: CGFloat = 0
@@ -343,8 +383,12 @@ private struct KnobScale: View, Animatable {
         let outer = zoom.outer
         // From the edge in: ticks, a full day of colour, names.
         let colour = outer - zoom.between(9, 14)
-        let fullDay = zoom.between(14, 50)
-        let names = colour - fullDay - 27
+        let fullDay = zoom.between(16, 90)
+        let names = colour - fullDay - 30
+        // Day 0 is the first of a week, and so is every seventh.
+        let weekend = Set((0..<7).filter { store.calendar.isDateInWeekend(store.date(at: $0)) })
+        // Half of what is between two days, and what is added between two weeks.
+        let gap = zoom.between(0.3, 0.6), weekGap = zoom.between(0.9, 2.4)
 
         func radial(_ at: CGFloat, from: CGFloat, to: CGFloat, width: CGFloat, _ color: Color) {
             var line = Path()
@@ -356,16 +400,23 @@ private struct KnobScale: View, Animatable {
         for index in first...last where reel.track.range.contains(index) {
             guard let day = store.day(at: index) else { continue }
             let at = zoom.at(days: Double(index) - position)
+            let weekday = ((index % 7) + 7) % 7, isMonday = weekday == 0
+            let start = at - zoom.spacing / 2 + gap + (isMonday ? weekGap : 0), end = at + zoom.spacing / 2 - gap - (weekday == 6 ? weekGap : 0)
+            func fill(from outer: CGFloat, to inner: CGFloat, _ color: Color) {
+                context.fill(Knob.slice(from: start, to: end, inner: inner, outer: outer), with: .color(color))
+            }
+            fill(from: colour, to: zoom.between(colour - fullDay, names - 26), DR.ink.opacity(weekend.contains(weekday) ? 0.17 : 0.06))
             var radius = colour
             for share in day.shares {
                 // Long enough to see, however short.
                 let length = max(zoom.between(1.5, 4), fullDay * CGFloat(share.amount))
-                radial(at, from: radius, to: radius - length, width: zoom.between(3, 24),
-                       share.color.opacity(index < today ? 0.5 : 1))
+                fill(from: radius, to: radius - length, share.color.opacity(index < today ? 0.5 : 1))
                 radius -= length
             }
-            // Day 0 is the first of a week, and so is every seventh.
-            let isFirst = store.calendar.component(.day, from: day.date) == 1, isMonday = index.isMultiple(of: 7)
+            if zoom.amount > 0, index == reel.dialDay {
+                fill(from: colour - fullDay - 3, to: names - 26, DR.accentKey.opacity(Double(zoom.amount)))
+            }
+            let isFirst = store.calendar.component(.day, from: day.date) == 1
             radial(at, from: outer - zoom.between(isFirst ? 1 : isMonday ? 2.5 : 5, 4), to: outer - zoom.between(8, 11),
                    width: zoom.between(index == today ? 2.5 : isFirst ? 2 : isMonday ? 1.5 : 1.25, 3),
                    index == today ? DR.accent : index < today ? DR.inkSecondary.opacity(0.6) : DR.ink)
@@ -403,15 +454,11 @@ private struct KnobScale: View, Animatable {
         context.fill(tip, with: .color(DR.accent))
     }
 
-    /// Weekday over date, and the day picked on a key.
+    /// Weekday over date.
     private func name(_ date: Date, _ index: Int, _ today: Int, at centre: CGPoint, in context: GraphicsContext) {
         var context = context
         context.opacity = Double(zoom.amount)
         let isPicked = index == reel.dialDay
-        if isPicked {
-            context.fill(Path(roundedRect: CGRect(x: centre.x - 19, y: centre.y - 22, width: 38, height: 44), cornerRadius: 6),
-                         with: .color(DR.accentKey))
-        }
         let ink = isPicked ? DR.onAccentKey : index == today ? DR.accentInk : index < today ? DR.inkSecondary : DR.ink
         context.draw(Text(date.formatted(.dateTime.weekday(.abbreviated)).lowercased())
             .font(.custom("Helvetica Neue", fixedSize: 12)).foregroundStyle(ink), at: CGPoint(x: centre.x, y: centre.y - 12), anchor: .center)
