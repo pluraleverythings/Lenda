@@ -197,24 +197,29 @@ struct AgendaView: View {
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
                     KnobCap(isZoomed: reel.isZoomed)
-                    todayKey
+                    // Swiped, it is the knob that is meant, not a key on it.
+                    todayKey.highPriorityGesture(capSwipe, including: draft == nil ? .all : .subviews)
                     AddKey(isNudged: nudge == .add, write: { compose() }, speak: { Nudge.add.learnt(); compose(speaking: true) }, finishSpeaking: {
                         // Let go before it was listening: carry on until told to stop.
                         if draft?.voice.state == .listening { draft?.voice.stop() }
                     })
+                    // Beside its own, which would otherwise only hear of a finger once that is lifted, and never of a hold.
+                    .simultaneousGesture(capSwipe)
                 }
-                // Swiped, it is the knob that is meant, not a key on it.
-                .highPriorityGesture(DragGesture(minimumDistance: 24).onChanged { drag in    // more than a finger that holds + strays
-                    guard abs(drag.translation.height) > abs(drag.translation.width) else { return }
-                    let isUp = drag.translation.height < 0
-                    if isUp != reel.isZoomed { reel.isZoomed = isUp }
-                }, including: draft == nil ? .all : .subviews)
             }
             // It stays in place under the panel, because a finger may still be on the key.
             .accessibilityHidden(draft != nil || search != nil)
             .opacity(search == nil ? 1 : 0).allowsHitTesting(search == nil).disabled(search != nil)    // also for a finger already on it
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .ignoresSafeArea()    // its centre is the very corner
+    }
+
+    private var capSwipe: some Gesture {
+        DragGesture(minimumDistance: AddKey.reach).onChanged { drag in
+            guard draft == nil, abs(drag.translation.height) > abs(drag.translation.width) else { return }
+            let isUp = drag.translation.height < 0
+            if isUp != reel.isZoomed { reel.isZoomed = isUp }
+        }
     }
 
     /// Beside it: what to show. What was added takes their place for a while.
@@ -669,6 +674,9 @@ private struct AddKey: View {
     let speak: () -> Void
     let finishSpeaking: () -> Void
 
+    /// How far a finger that holds it can stray. Further is a swipe.
+    static let reach: CGFloat = 24
+
     @GestureState private var isTouched = false
     @State private var isSpeaking = false
 
@@ -685,11 +693,11 @@ private struct AddKey: View {
             .pressed(isTouched)
             .gesture(DragGesture(minimumDistance: 0)
                 .updating($isTouched) { drag, isTouched, _ in
-                    isTouched = isSpeaking || hypot(drag.translation.width, drag.translation.height) < 40
+                    isTouched = isSpeaking || hypot(drag.translation.width, drag.translation.height) < Self.reach
                 }
                 .onEnded { drag in
                     // Sliding off lets go without pressing, like any key.
-                    if !isSpeaking, hypot(drag.translation.width, drag.translation.height) < 40 { write() }
+                    if !isSpeaking, hypot(drag.translation.width, drag.translation.height) < Self.reach { write() }
                 })
             .task(id: isTouched) {
                 if isTouched, VoiceInput.isSupported {
