@@ -21,6 +21,8 @@ struct SourceEvent: Equatable {
     var answer: Answer?
     /// Set on something to do, which takes no time.
     var reminder: Reminder?
+    /// Set on a day of a period, which is drawn and not written: 1 when it was logged, or else how likely it is.
+    var ink: Double?
 
     /// The same for every time of a repeating event. EventKit adds the original date to the
     /// identifier of one that was changed by itself.

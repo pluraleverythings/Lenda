@@ -71,6 +71,8 @@ final class CalendarStore: ObservableObject {
     /// Goes up whenever what was read may be out of date.
     private(set) var revision = 0
 
+    /// What is on the days besides the calendars. Nil for Siri, who would say it aloud.
+    let galendar: Galendar?
     private let source: CalendarSource
     private let settings: UserDefaults
     /// Year, month and day, so that week 0 stays the same week in another time zone.
@@ -82,8 +84,10 @@ final class CalendarStore: ObservableObject {
     init(source: CalendarSource = EventKitCalendarSource(),
          calendar: Calendar = .autoupdatingCurrent,
          now: @escaping () -> Date = Date.init,
-         settings: UserDefaults = .standard) {
+         settings: UserDefaults = .standard,
+         galendar: Galendar? = nil) {
         self.source = source
+        self.galendar = galendar
         self.settings = settings
         hiddenCalendars = Set(settings.stringArray(forKey: "hiddenCalendars") ?? [])
         showsDeclined = settings.bool(forKey: "showsDeclined")
@@ -96,6 +100,11 @@ final class CalendarStore: ObservableObject {
         source.onChange = { [weak self] in
             MainActor.assumeIsolated { self?.invalidate() }
         }
+        // The calendars are still as they were read, which takes a while.
+        galendar?.changed = { [weak self] in
+            self?.weeks.removeAll()
+            self?.objectWillChange.send()
+        }
     }
 
     // MARK: - Lifecycle
@@ -107,6 +116,7 @@ final class CalendarStore: ObservableObject {
             // Only for what is on screen now, not for a day that is scrolled to later.
             Task { try? await Task.sleep(for: .seconds(1)); lastLook = nil }
         }
+        galendar?.becameActive()
         dayChanged()
         if source.hasToAsk { access = .unasked } else { await connect() }
     }
@@ -334,6 +344,9 @@ final class CalendarStore: ObservableObject {
         return days.isEmpty ? nil : days[index - week * 7]
     }
 
+    /// Only if its calendars were read already, for what must not wait for them.
+    func dayIfRead(at index: Int) -> DayBucket? { blocks[firstWeek(ofBlockHolding: Int((Double(index) / 7).rounded(.down)))] == nil ? nil : day(at: index) }
+
     /// Until when today is free once nothing is left on it, if that can be known.
     var freeUntil: String? {
         let index = dayIndex(for: today)
@@ -432,15 +445,18 @@ final class CalendarStore: ObservableObject {
         return weeks[index] ?? []
     }
 
+    private static let blockSize = 8
+    private func firstWeek(ofBlockHolding week: Int) -> Int { Int((Double(week) / Double(Self.blockSize)).rounded(.down)) * Self.blockSize }
+
     /// The year knob shows months at once, so weeks are fetched eight to a query.
     private func load(blockHolding index: Int) {
-        let size = 8
-        let first = Int((Double(index) / Double(size)).rounded(.down)) * size
+        let size = Self.blockSize, first = firstWeek(ofBlockHolding: index)
         // A second early, or a zero-length event right at the start could be left out.
         let all = blocks[first] ?? source.events(from: weekStart(at: first) - 1, to: weekStart(at: first + size)).withoutMirrored
         blocks[first] = all
         // After leaving out copies, or hiding a calendar would bring out the "Busy" ones of it.
         let events = all.filter { !hiddenCalendars.contains($0.calendarID ?? "") && (showsDeclined || $0.answer != .declined) }
+            + (galendar?.events(from: weekStart(at: first), to: weekStart(at: first + size)) ?? [])
         for week in first..<first + size {
             let start = weekStart(at: week)
             let bounds = (0...7).map { startOfDay(calendar.date(byAdding: .day, value: $0, to: start) ?? start) }

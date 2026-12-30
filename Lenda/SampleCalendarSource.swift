@@ -25,6 +25,16 @@ final class SampleCalendarSource: CalendarSource {
         return formatter.date(from: text)
     }
 
+    /// A file of its own, so that nothing real is touched. With `-galendar YES -sampleCycles 4` there
+    /// are that many periods in it.
+    static func periods(before now: Date) -> URL {
+        let url = URL.temporaryDirectory.appending(path: "SamplePeriods.json")
+        try? FileManager.default.removeItem(at: url)
+        let last = DayNumber.of(now, in: .current) - 12, count = UserDefaults.standard.integer(forKey: "sampleCycles")
+        if count > 0 { try? PeriodLog(url: url).save(Set((0..<count).flatMap { cycle in (0..<5).map { last - cycle * 28 - cycle % 2 + $0 } })) }
+        return url
+    }
+
     private let calendar = Calendar.current
     private let thisWeek: Date
 

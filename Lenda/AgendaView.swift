@@ -20,9 +20,12 @@ struct AgendaView: View {
     /// Counts the times the week's list was sent back to now.
     @State private var homing = 0
     @State private var pickingDate = false
+    @State private var showsMonths = false
     @State private var showsSettings = false
     @State private var showsInvitations = false
     @State private var pickedDate = Date()
+    /// The knob's centre, the corner of the screen.
+    @State private var corner = CGPoint.zero
     @State private var draft: EventDraft?
     @State private var undoProblem: String?
     /// The day the draft last turned the page to. Scrolling away from it is fine.
@@ -172,7 +175,7 @@ struct AgendaView: View {
 
     /// With nothing going on that words would get in the way of.
     private var isQuiet: Bool {
-        draft == nil && search == nil && store.lastChange == nil && store.opened == nil && !reel.isZoomed && !showsSettings && !showsInvitations && !pickingDate && scenePhase == .active
+        draft == nil && search == nil && store.lastChange == nil && store.opened == nil && !reel.isZoomed && !showsSettings && !showsInvitations && !pickingDate && !showsMonths && scenePhase == .active
     }
 
     /// One thing each time the app comes to rest, or at once what a swipe the wrong way was after.
@@ -212,6 +215,7 @@ struct AgendaView: View {
             .opacity(search == nil ? 1 : 0).allowsHitTesting(search == nil).disabled(search != nil)    // also for a finger already on it
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .ignoresSafeArea()    // its centre is the very corner
+            .onGeometryChange(for: CGPoint.self) { CGPoint(x: $0.frame(in: .global).maxX, y: $0.frame(in: .global).maxY) } action: { corner = $0 }
     }
 
     private var capSwipe: some Gesture {
@@ -231,8 +235,8 @@ struct AgendaView: View {
             } else {
                 // Above the others where the row has no room for it.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { invitationsKey; showKeys }
-                    VStack(alignment: .trailing, spacing: -8) { invitationsKey; HStack(spacing: 8) { showKeys } }
+                    HStack(spacing: 8) { inkKey; invitationsKey; showKeys }
+                    VStack(alignment: .trailing, spacing: -8) { if store.galendar?.isOn == true { HStack(spacing: 8) { inkKey; invitationsKey } } else { invitationsKey }; HStack(spacing: 8) { showKeys } }
                 }
                 .buttonStyle(KeyStyle())
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -288,6 +292,18 @@ struct AgendaView: View {
             }
             .accessibilityLabel("Invitations")
             .accessibilityValue("\(store.invitations.count) to answer")
+        }
+    }
+
+    @ViewBuilder
+    private var inkKey: some View {
+        if let galendar = store.galendar, galendar.isOn {
+            let day = min(galendar.today, galendar.number(of: store.date(at: reel.topDay)))
+            InkKey(galendar: galendar, reel: reel, day: day, centre: corner, showsMonths: $showsMonths) { day in
+                reel.finishRun()
+                let index = store.dayIndex(for: galendar.date(of: day))
+                if index != reel.topDay { reel.move(to: Double(index)) }
+            } failed: { store.problem = $0.localizedDescription }
         }
     }
 

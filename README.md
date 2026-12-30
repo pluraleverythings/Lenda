@@ -90,6 +90,14 @@ beside them, with the year in the corner.
   entry when that is more than three. They take no time, so a day can still be free. Tap one to mark it as done, and
   Undo takes that back. Their lists are switched with the calendars. Those without a date are left out, and new ones are
   made in Reminders.
+- **Galendar**, an experiment that is off until you switch it on in Settings, tracks periods. A drop key beside the
+  knob, full while today is logged, brings up the months to mark any days gone by. Hold it and ink runs into the days
+  on the knob from the one in focus, one more with every heartbeat; slide along the rim to say how far, or off the
+  knob to leave it. Let go, and a ripple runs out over the year. On its day a period is a drop and not a word. The next
+  ones are paler the less sure they are, in the same shade on the knob and on the day, where the drop is also filled
+  only as far as it is likely. Tap a drop for what it means.
+  After one period the forecast is a guess at 28 days; each one more makes it surer. What is logged stays on the
+  iPhone, and Siri and search leave it out.
 - **Ask Siri.** "Tell me about my day in Lancetta" says what is left of today, when you're free and
   how tomorrow starts. A locked phone asks to be unlocked first. The same words are there for a
   shortcut of your own.
@@ -164,6 +172,11 @@ Lenda/
   DayEvent.swift               A SourceEvent seen from one day, and its time text
   ClockTime.swift              A time split into hour, minutes and AM/PM
   EventRow.swift               Which events join or overlap, and how badges stack
+  Galendar.swift               Periods: what was logged and what is likely, as events and as ink
+  CycleForecast.swift          When the next ones are likely, and days as numbers
+  PeriodLog.swift              The file they are kept in
+  InkKey.swift                 The key that logs them, and their part of the settings
+  InkDrop.swift                The drop that stands for one on its day
   Theme.swift                  Design tokens (DR namespace)
   Palette.swift                The colour schemes those take their colours from
   SettingsSheet.swift          Settings
@@ -192,4 +205,4 @@ see it with sample data, add the launch arguments
 ```
 
 The week of `-now` is typical, the next one very busy, and the one after empty. Add
-`-sampleOffset 1` or `2` to start on the busy or empty one.
+`-sampleOffset 1` or `2` to start on the busy or empty one, and `-galendar YES -sampleCycles 4` for periods.

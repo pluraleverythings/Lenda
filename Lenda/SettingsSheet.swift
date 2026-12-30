@@ -75,6 +75,7 @@ struct SettingsSheet: View {
                         .font(DR.type(.footnote)).foregroundStyle(DR.inkSecondary)
                     }
                 }
+                if let galendar = store.galendar { GalendarSettings(galendar: galendar) }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Siri").font(DR.type(.subheadline)).foregroundStyle(DR.inkSecondary)
                         .accessibilityAddTraits(.isHeader)

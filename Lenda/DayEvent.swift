@@ -20,6 +20,8 @@ struct DayEvent: Identifiable, Equatable {
     var answer: Answer?
     /// Set on something to do.
     var reminder: Reminder?
+    /// Set on a day of a period. It is from no calendar, so there is nothing to open or copy.
+    var ink: Double?
     /// Those that this one stands for.
     var bundled: [DayEvent] = []
 
@@ -53,7 +55,8 @@ struct DayEvent: Identifiable, Equatable {
             link: link,
             calendarName: source.calendarName,
             answer: source.answer,
-            reminder: source.reminder
+            reminder: source.reminder,
+            ink: source.ink
         )
     }
 

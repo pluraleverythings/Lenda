@@ -43,12 +43,16 @@ struct WholeDayBadges: View {
         Wrap(spacing: 10, lineSpacing: size == .featured ? 4 : 2) {
             ForEach(events) { event in
                 EventButton(event: event, gap: 5) {
-                    event.marked.font(DR.type(.footnote)).lineLimit(1)
-                        .foregroundStyle(DR.inkSecondary)
-                        .padding(.leading, 7).padding(.vertical, 1.5)
-                        .background(alignment: .leading) {
-                            event.bar(isPast: isPast(event)).frame(width: event.isUnsure ? 4 : 2.5).clipShape(Capsule()).padding(.vertical, 2)
-                        }
+                    if let ink = event.ink {
+                        Text(verbatim: " ").font(DR.type(.footnote)).padding(.vertical, 1.5).frame(minWidth: 12).overlay { InkDrop(level: ink) }
+                    } else {
+                        event.marked.font(DR.type(.footnote)).lineLimit(1)
+                            .foregroundStyle(DR.inkSecondary)
+                            .padding(.leading, 7).padding(.vertical, 1.5)
+                            .background(alignment: .leading) {
+                                event.bar(isPast: isPast(event)).frame(width: event.isUnsure ? 4 : 2.5).clipShape(Capsule()).padding(.vertical, 2)
+                            }
+                    }
                 }
             }
         }
@@ -291,7 +295,9 @@ struct EventDetail: ViewModifier {
                         Text(calendar)
                     }
                 }
-                if !event.bundled.isEmpty {
+                if let ink = event.ink {
+                    if ink < 1 { Text("An estimate from your logged days. Not for contraception.") }
+                } else if !event.bundled.isEmpty {
                     VStack(spacing: 0) { ForEach(event.bundled) { tickLine($0) } }.padding(.bottom, -10)
                 } else if event.reminder != nil {
                     if !isWriting { key("Mark as done") { store.tick(event) }.padding(.top, 4).padding(.bottom, -10) }
@@ -313,7 +319,7 @@ struct EventDetail: ViewModifier {
             .frame(width: 300, alignment: .leading)
             // Anywhere on it will do; the button says so, and serves VoiceOver.
             .contentShape(Rectangle())
-            .onTapGesture { if event.reminder == nil { open() } }
+            .onTapGesture { if event.reminder == nil, event.ink == nil { open() } }
         }
         .scrollBounceBehavior(.basedOnSize)
         .presentationCompactAdaptation(.popover)

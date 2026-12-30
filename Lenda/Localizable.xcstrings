@@ -331,6 +331,16 @@
         }
       }
     },
+    "An estimate from your logged days. Not for contraception." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una stima basata sui giorni che hai segnato. Da non usare come contraccettivo."
+          }
+        }
+      }
+    },
     "And %lld more, the last at %@." : {
       "localizations" : {
         "it" : {
@@ -531,12 +541,52 @@
         }
       }
     },
+    "Days of a period" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giorni delle mestruazioni"
+          }
+        }
+      }
+    },
     "Decline" : {
       "localizations" : {
         "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rifiuta"
+          }
+        }
+      }
+    },
+    "Delete" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina"
+          }
+        }
+      }
+    },
+    "Delete all logged days" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina tutti i giorni segnati"
+          }
+        }
+      }
+    },
+    "Delete all logged days?" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminare tutti i giorni segnati?"
           }
         }
       }
@@ -791,6 +841,16 @@
         }
       }
     },
+    "If one wasn’t logged, likely to start: %@" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se uno non è stato segnato, inizio probabile: %@"
+          }
+        }
+      }
+    },
     "Invitations" : {
       "localizations" : {
         "it" : {
@@ -881,12 +941,52 @@
         }
       }
     },
+    "Likely to start: %@" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inizio probabile: %@"
+          }
+        }
+      }
+    },
     "Listening…" : {
       "localizations" : {
         "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "In ascolto…"
+          }
+        }
+      }
+    },
+    "Log a period" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segna le mestruazioni"
+          }
+        }
+      }
+    },
+    "Log periods with the drop key, and see when the next are likely. An experiment. What you log stays on this iPhone and in its backups." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segna le mestruazioni con il tasto a goccia e vedi quando sono probabili le prossime. È un esperimento. Ciò che segni resta su questo iPhone e nei suoi backup."
+          }
+        }
+      }
+    },
+    "Log today" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segna oggi"
           }
         }
       }
@@ -1291,6 +1391,16 @@
         }
       }
     },
+    "Or hold the drop key, and ink runs into them." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oppure tieni premuto il tasto a goccia: l’inchiostro li riempie."
+          }
+        }
+      }
+    },
     "Outlook deletes them, unless it is set to save them." : {
       "localizations" : {
         "it" : {
@@ -1337,6 +1447,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Passati"
+          }
+        }
+      }
+    },
+    "Period" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mestruazioni"
+          }
+        }
+      }
+    },
+    "Period likely" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mestruazioni probabili"
+          }
+        }
+      }
+    },
+    "Period possible" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mestruazioni possibili"
           }
         }
       }
@@ -1561,6 +1701,16 @@
         }
       }
     },
+    "Shows the months to choose days in" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra i mesi in cui scegliere i giorni"
+          }
+        }
+      }
+    },
     "Siri" : {
       "localizations" : {
         "it" : {
@@ -1671,6 +1821,26 @@
         }
       }
     },
+    "Take today out" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Togli oggi"
+          }
+        }
+      }
+    },
+    "Tap the days of a period" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca i giorni delle mestruazioni"
+          }
+        }
+      }
+    },
     "Tell me about my day" : {
       "localizations" : {
         "it" : {
@@ -1721,6 +1891,16 @@
         }
       }
     },
+    "The file with your logged days is damaged. It was left as it is." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il file con i giorni che hai segnato è danneggiato. È rimasto com’era."
+          }
+        }
+      }
+    },
     "The icon on your Home Screen follows." : {
       "localizations" : {
         "it" : {
@@ -1747,6 +1927,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non c’è un calendario a cui aggiungere eventi."
+          }
+        }
+      }
+    },
+    "They can't be brought back." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non si possono recuperare."
           }
         }
       }
@@ -1837,6 +2027,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Oggi"
+          }
+        }
+      }
+    },
+    "Today is logged" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oggi è segnato"
+          }
+        }
+      }
+    },
+    "Today is not logged" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oggi non è segnato"
           }
         }
       }
@@ -2397,6 +2607,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "all’inizio"
+          }
+        }
+      }
+    },
+    "Your logged days can't be read right now. Nothing was changed." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I giorni che hai segnato non si possono leggere in questo momento. Non è cambiato nulla."
+          }
+        }
+      }
+    },
+    "Your logged days were saved by a newer version of Lancetta. Update the app to see them." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I giorni che hai segnato sono stati salvati da una versione più recente di Lancetta. Aggiorna l’app per vederli."
           }
         }
       }

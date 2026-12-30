@@ -179,11 +179,15 @@ private struct WeekPage: View {
                     Canvas { context, _ in
                         for (event, bar) in shape.bars {
                             let isWritten = bar.height > WeekShape.thin
+                            if let ink = event.ink, isWritten {
+                                InkDrop.draw(ink, in: bar.insetBy(dx: 0, dy: 1), context)
+                                continue
+                            }
                             let line = isWritten ? CGRect(x: bar.minX, y: bar.maxY - 2, width: bar.width, height: 2) : bar
                             // Broken where it isn't sure, most of all until it is answered.
                             let dash: [CGFloat] = event.answer == .maybe ? [6, 3] : event.isUnsure ? [2, 3] : []
                             context.stroke(Path { $0.move(to: CGPoint(x: line.minX, y: line.midY)); $0.addLine(to: CGPoint(x: line.maxX, y: line.midY)) },
-                                           with: .color(event.color.opacity(event.isOver(at: now) ? 0.5 : 1)), style: StrokeStyle(lineWidth: line.height, dash: dash))
+                                           with: .color(event.color.opacity(event.ink.map(Galendar.strength) ?? (event.isOver(at: now) ? 0.5 : 1))), style: StrokeStyle(lineWidth: line.height, dash: dash))
                             // In grey, because what has an hour comes first.
                             if isWritten { context.write(event.title, titleSize, in: CGRect(x: bar.minX + 1, y: bar.minY, width: bar.width - 1, height: bar.height - 2), DR.inkSecondary, isCrossedOut: event.isDeclined) }
                         }

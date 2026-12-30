@@ -52,6 +52,7 @@ struct YearKnob: View {
                 if reel.isZoomed, hypot(size.width - point.x, size.height - point.y) > Knob.large { reel.isZoomed = false }
             }.allowsHitTesting(false) }    // it listens to the window, and must not cover the page
             .onChange(of: reel.isZoomed) { _, isZoomed in resize(isZoomed) }
+            .task(id: store.galendar?.ripples) { await ripple() }
             .task(id: grip != nil && !isTurning && !isSpent) {
                 guard grip != nil, !isTurning, !isSpent, !reel.isZoomed else { return }
                 try? await Task.sleep(for: .seconds(0.16))    // no longer than telling it from a tap or a turn takes
@@ -72,6 +73,7 @@ struct YearKnob: View {
                 let at = Knob.along(drag.location)
                 guard let grip else {
                     hasCaught = reel.stopWheel()
+                    endRipple()
                     clicks.prepare()
                     return grip = (at, reel.dial)
                 }
@@ -107,9 +109,26 @@ struct YearKnob: View {
     }
 
     private func resize(_ isLarge: Bool) {
+        endRipple()
         withAnimation(reduceMotion ? nil : .snappy(duration: isLarge ? 0.18 : 0.3)) {
             if isLarge { zoom.amount = 1 } else { zoom = KnobZoom() }
         }
+    }
+
+    /// At once, or a finger would find other days than it sees.
+    private func endRipple() { if zoom.breadth > 0 { (zoom.breadth, zoom.ripple) = (0, 0) } }
+
+    /// Ink that was let go of runs out both ways, and the year draws together to show how far it gets.
+    private func ripple() async {
+        guard let ripples = store.galendar?.ripples, ripples > 0, !reduceMotion else { return }
+        try? await Task.sleep(for: .seconds(0.3))    // once it is small again
+        guard !Task.isCancelled, !reel.isZoomed, grip == nil else { return }
+        withAnimation(.easeInOut(duration: 0.6)) { zoom.breadth = 1 }
+        withAnimation(.linear(duration: 1.8)) { zoom.ripple = 1 }
+        try? await Task.sleep(for: .seconds(2.4))
+        guard !Task.isCancelled else { return }
+        zoom.ripple = 0
+        withAnimation(.easeInOut(duration: 0.6)) { zoom.breadth = 0 }
     }
 
     private func position(under at: CGFloat) -> Double {
@@ -338,17 +357,27 @@ struct KnobZoom: Equatable, Animatable {
     var at = needle
     /// Days between the one picked and the exact spot under the finger.
     var offset = 0.0
+    /// How far the year has drawn together, and a ripple of ink has run out over it, both from 0 to 1.
+    var breadth = 0.0, ripple = 0.0
 
-    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, Double>> {
-        get { .init(amount, .init(at, offset)) }
-        set { (amount, at, offset) = (newValue.first, newValue.second.first, newValue.second.second) }
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, AnimatablePair<CGFloat, Double>>, AnimatablePair<Double, Double>> {
+        get { .init(.init(amount, .init(at, offset)), .init(breadth, ripple)) }
+        set {
+            (amount, at, offset) = (newValue.first.first, newValue.first.second.first, newValue.first.second.second)
+            (breadth, ripple) = (newValue.second.first, newValue.second.second)
+        }
     }
 
     /// A measure on its way from its size at rest to its enlarged one.
     func between(_ small: CGFloat, _ large: CGFloat) -> CGFloat { small + (large - small) * amount }
 
     var outer: CGFloat { between(Knob.outer, Knob.large) }
-    var spacing: CGFloat { between(Self.spacing, Self.largeSpacing) }
+    var spacing: CGFloat { between(Self.spacing, Self.largeSpacing) * tightness }
+    /// Drawn together, three months show on either side.
+    var tightness: CGFloat { 1 - 0.74 * CGFloat(breadth) }
+
+    /// How strongly the ripple is felt so many days from the needle.
+    func ripple(at days: Double) -> Double { ripple > 0 && ripple < 1 ? exp(-pow((abs(days) - ripple * 110) / 5, 2)) : 0 }
 
     /// Where along the rim a day this far from the needle is.
     func at(days: Double) -> CGFloat { at + CGFloat(days) * spacing }
@@ -380,6 +409,7 @@ private struct KnobScale: View, Animatable {
         let first = Int((position - Double(zoom.at / zoom.spacing)).rounded(.down)) - 1
         let last = first + Int(Knob.quarter / zoom.spacing) + 3
         let today = store.dayIndex(for: store.today)
+        let galendar = store.galendar
         let outer = zoom.outer
         // From the edge in: ticks, a full day of colour, names.
         let colour = outer - zoom.between(9, 14)
@@ -388,7 +418,7 @@ private struct KnobScale: View, Animatable {
         // Day 0 is the first of a week, and so is every seventh.
         let weekend = Set((0..<7).filter { store.calendar.isDateInWeekend(store.date(at: $0)) })
         // Half of what is between two days, and what is added between two weeks.
-        let gap = zoom.between(0.3, 0.6), weekGap = zoom.between(0.9, 2.4)
+        let gap = zoom.between(0.3, 0.6) * zoom.tightness, weekGap = zoom.between(0.9, 2.4) * zoom.tightness
 
         func radial(_ at: CGFloat, from: CGFloat, to: CGFloat, width: CGFloat, _ color: Color) {
             var line = Path()
@@ -398,7 +428,10 @@ private struct KnobScale: View, Animatable {
         }
 
         for index in first...last where reel.track.range.contains(index) {
-            guard let day = store.day(at: index) else { continue }
+            // Drawn together, the year goes on past what was read, and reading it would hold up the ripple.
+            let day = zoom.breadth > 0 ? store.dayIfRead(at: index) : store.day(at: index)
+            guard day != nil || zoom.breadth > 0 else { continue }
+            let date = day?.date ?? store.date(at: index)
             let at = zoom.at(days: Double(index) - position)
             let weekday = ((index % 7) + 7) % 7, isMonday = weekday == 0
             let start = at - zoom.spacing / 2 + gap + (isMonday ? weekGap : 0), end = at + zoom.spacing / 2 - gap - (weekday == 6 ? weekGap : 0)
@@ -406,8 +439,17 @@ private struct KnobScale: View, Animatable {
                 context.fill(Knob.slice(from: start, to: end, inner: inner, outer: outer), with: .color(color))
             }
             fill(from: colour, to: zoom.between(colour - fullDay, names - 26), DR.ink.opacity(weekend.contains(weekday) ? 0.17 : 0.06))
+            if let galendar, galendar.isOn {
+                let number = galendar.number(of: date), ink = Galendar.strength(galendar.ink(on: number)), wave = zoom.ripple(at: Double(index) - position)
+                let inner = colour - fullDay
+                if galendar.stroke.map({ !$0.isAway && $0.days.contains(number) }) == true {
+                    fill(from: colour, to: names - 26, Galendar.ink.opacity(0.55 * ink))
+                }
+                if ink > 0 { fill(from: inner, to: inner - zoom.between(4, 8) * (1 + 0.6 * wave), Galendar.ink.opacity(min(1, ink + 0.3 * wave))) }
+                if wave > 0.05 { fill(from: colour, to: inner, Galendar.ink.opacity(0.45 * wave)) }
+            }
             var radius = colour
-            for share in day.shares {
+            for share in day?.shares ?? [] {
                 // Long enough to see, however short.
                 let length = max(zoom.between(1.5, 4), fullDay * CGFloat(share.amount))
                 fill(from: radius, to: radius - length, share.color.opacity(index < today ? 0.5 : 1))
@@ -416,11 +458,11 @@ private struct KnobScale: View, Animatable {
             if zoom.amount > 0, index == reel.dialDay {
                 fill(from: colour - fullDay - 3, to: names - 26, DR.accentKey.opacity(Double(zoom.amount)))
             }
-            let isFirst = store.calendar.component(.day, from: day.date) == 1
+            let isFirst = store.calendar.component(.day, from: date) == 1
             radial(at, from: outer - zoom.between(isFirst ? 1 : isMonday ? 2.5 : 5, 4), to: outer - zoom.between(8, 11),
-                   width: zoom.between(index == today ? 2.5 : isFirst ? 2 : isMonday ? 1.5 : 1.25, 3),
+                   width: zoom.between(index == today ? 2.5 : isFirst ? 2 : isMonday ? 1.5 : 1.25, 3) * zoom.tightness,
                    index == today ? DR.accent : index < today ? DR.inkSecondary.opacity(0.6) : DR.ink)
-            if zoom.amount > 0 { name(day.date, index, today, at: Knob.point(at, names), in: context) }
+            if zoom.amount > 0 { name(date, index, today, at: Knob.point(at, names), in: context) }
         }
 
         // The month it is in keeps to this side of the hand. The next travels in with its 1st, waits
