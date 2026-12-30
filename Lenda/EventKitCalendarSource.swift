@@ -79,10 +79,31 @@ final class EventKitCalendarSource: CalendarSource {
         event.isAllDay = isAllDay
         event.startDate = .now
         event.endDate = .now
-        return event.alarms?.filter { $0.absoluteDate == nil }.map { Int(-$0.relativeOffset / 60) } ?? []
+        return Self.alerts(of: event)
     }
 
     func add(_ new: NewEvent) throws -> SavedEvent {
+        let event = try make(new)
+        try store.save(event, span: .thisEvent, commit: true)
+        return SavedEvent(id: event.eventIdentifier, event: new)
+    }
+
+    func editor(for new: NewEvent, close: @escaping (Bool) -> Void) -> UIViewController? {
+        (try? make(new)).map { NewEventScreen(event: $0, store: store, close: close) }
+    }
+
+    func copy(ofEvent id: String, start: Date) -> NewEvent? {
+        guard let event = find(id, start) else { return nil }
+        let slot = Slot(start: event.startDate, end: event.endDate)
+        return NewEvent(title: event.title ?? "", slot: event.isAllDay ? slot.wholeDays(in: .current) : slot, location: event.location,
+                        calendarID: event.calendar?.calendarIdentifier ?? "", alerts: Self.alerts(of: event), notes: event.notes, url: event.url)
+    }
+
+    private static func alerts(of event: EKEvent) -> [Int] {
+        event.alarms?.filter { $0.absoluteDate == nil }.map { Int(-$0.relativeOffset / 60) } ?? []
+    }
+
+    private func make(_ new: NewEvent) throws -> EKEvent {
         guard let calendar = store.calendar(withIdentifier: new.calendarID), calendar.allowsContentModifications else {
             throw CalendarWriteError.noCalendar
         }
@@ -90,6 +111,8 @@ final class EventKitCalendarSource: CalendarSource {
         event.calendar = calendar
         event.title = new.title
         event.location = new.location
+        event.notes = new.notes
+        event.url = new.url
         event.isAllDay = new.slot.isAllDay
         event.timeZone = new.slot.isAllDay ? nil : .current
         event.startDate = new.slot.start
@@ -99,8 +122,7 @@ final class EventKitCalendarSource: CalendarSource {
         // Left alone, it keeps the usual ones.
         // ponytail: an account that takes only one (Exchange) drops the second without a word; compare after saving if that is missed.
         if let alerts = new.alerts { event.alarms = alerts.map { EKAlarm(relativeOffset: Double($0) * -60) } }
-        try store.save(event, span: .thisEvent, commit: true)
-        return SavedEvent(id: event.eventIdentifier, event: new)
+        return event
     }
 
     func remove(_ saved: SavedEvent) throws {

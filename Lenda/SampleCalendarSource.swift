@@ -77,6 +77,13 @@ final class SampleCalendarSource: CalendarSource {
                            calendarID: event.calendarID, calendarName: event.calendarName, cgColor: event.cgColor, isReadOnly: event.isReadOnly)
     }
 
+    func copy(ofEvent id: String, start: Date) -> NewEvent? {
+        events(from: start - 1, to: start + 1).first { $0.id == id && $0.start == start }.map {
+            NewEvent(title: $0.title, slot: Slot(start: $0.start, end: $0.end, isAllDay: $0.isAllDay), location: $0.location,
+                     calendarID: $0.calendarID ?? "", alerts: [10], notes: "Bring the plan")
+        }
+    }
+
     func grip(onEvent id: String, start: Date) -> Grip? { Grip(repeats: id == "standup", hasGuests: id.hasPrefix("Design review")) }
 
     /// Always just the one.

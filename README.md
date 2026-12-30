@@ -42,6 +42,9 @@ beside them, with the year in the corner.
   it from the repeat key. Undo takes back all of them.
 - **Alerts.** Write "remind me 1 hour before", or pick one or two from the bell key. Until then it shows the
   usual alert for that calendar, the one set for the phone in Settings, and leaves it as it is.
+- **Notes and guests.** The notes key opens a place to write them. The invite key goes on in the system's own
+  screen, with all that was written so far, because only that can invite people.
+- **Duplicate an event** from its details: the panel opens with the same name, place, notes and alerts, and only the time is left to change.
 - **Or point at a time.** Rest a finger on an empty part of a dial, on a day or in the week, slide
   to the right quarter of an hour and let go. Then all that is left to write is what it is.
 - **Move an event** the same way: rest a finger on it on a dial until it lifts, slide it to another time, or in the

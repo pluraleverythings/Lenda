@@ -137,6 +137,11 @@ struct AgendaView: View {
             store.wanted = nil
             compose(at: slot)
         }
+        .onChange(of: store.copied) { _, copied in
+            guard let copied else { return }
+            store.copied = nil
+            compose(copy: copied)
+        }
         // Up here, so that a page redrawn by a sync doesn't take the screen away mid-edit.
         .sheet(item: Binding { store.opened } set: { if $0 == nil { store.closeOpened() } }) { event in
             EventSheet(store: store, event: event)
@@ -347,11 +352,12 @@ struct AgendaView: View {
     }
 
     /// At a time that was pointed at, or else on the day in focus.
-    private func compose(speaking: Bool = false, at slot: Slot? = nil) {
+    private func compose(speaking: Bool = false, at slot: Slot? = nil, copy: NewEvent? = nil) {
         guard search == nil else { return }
         if draft == nil { open(speaking: speaking) }
-        guard let slot, let draft else { return }
-        draft.point(at: slot)
+        guard let draft, slot != nil || copy != nil else { return }
+        if let slot { draft.point(at: slot) }
+        if let copy { draft.copy(copy, to: store.writableCalendars.first { $0.id == copy.calendarID }) }
         turnedTo = nil
         turn(to: draft)
     }

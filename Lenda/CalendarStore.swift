@@ -31,6 +31,8 @@ final class CalendarStore: ObservableObject {
     enum Place { case panel, day, week }
     /// Where a finger on a dial asked for a new event.
     @Published var wanted: Slot?
+    /// What another event is to be like.
+    @Published var copied: NewEvent?
     /// The event whose own screen is open.
     @Published private(set) var opened: DayEvent?
     /// By identifier. Their events are left out everywhere.
@@ -187,6 +189,22 @@ final class CalendarStore: ObservableObject {
     }
 
     func forgetChange() { if lastChange != nil { lastChange = nil } }
+
+    /// To be finished on the provider's screen.
+    func editor(for event: NewEvent, close: @escaping (Bool) -> Void) -> UIViewController? {
+        source.editor(for: event) { [weak self] isSaved in
+            if isSaved {
+                self?.hiddenCalendars.remove(event.calendarID)
+                self?.invalidate()
+            }
+            close(isSaved)
+        }
+    }
+
+    func duplicate(_ event: DayEvent) {
+        copied = source.copy(ofEvent: event.sourceID, start: event.start)
+        if copied == nil { problem = CalendarWriteError.notFound.localizedDescription }
+    }
 
     // MARK: - Moving
 

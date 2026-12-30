@@ -98,6 +98,28 @@ final class EventScreen: UINavigationController, ObservableObject {
     }
 }
 
+/// The system's screen for an event that isn't there yet.
+final class NewEventScreen: EKEventEditViewController, EKEventEditViewDelegate {
+    private var close: (Bool) -> Void = { _ in }
+
+    convenience init(event: EKEvent, store: EKEventStore, close: @escaping (Bool) -> Void) {
+        self.init(nibName: nil, bundle: nil)
+        eventStore = store
+        self.event = event
+        self.close = close
+        editViewDelegate = self
+    }
+
+    func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) { close(action == .saved) }
+}
+
+/// Shows a controller that was made elsewhere.
+struct Hosted: UIViewControllerRepresentable {
+    let controller: UIViewController
+    func makeUIViewController(context: Context) -> UIViewController { controller }
+    func updateUIViewController(_ controller: UIViewController, context: Context) {}
+}
+
 /// The sheet with that screen, or a word on why there is none.
 struct EventSheet: View {
     let store: CalendarStore
@@ -137,12 +159,6 @@ struct EventSheet: View {
             screen = store.screen(for: event) { [store] in store.closeOpened() }    // not self, which holds the screen
             isMissing = screen == nil
         }
-    }
-
-    private struct Hosted: UIViewControllerRepresentable {
-        let controller: UIViewController
-        func makeUIViewController(context: Context) -> UIViewController { controller }
-        func updateUIViewController(_ controller: UIViewController, context: Context) {}
     }
 }
 

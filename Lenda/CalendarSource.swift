@@ -107,6 +107,8 @@ struct NewEvent: Equatable {
     var repeats: Repeats?
     /// As `Alert` has them. Nil for what is usual in that calendar.
     var alerts: [Int]?
+    var notes: String?
+    var url: URL?
 }
 
 /// An event this app has written.
@@ -163,6 +165,11 @@ protocol CalendarSource: AnyObject {
     func grip(onEvent id: String, start: Date) -> Grip?
     /// Moves that one, and all after it if asked. Returns what it is called from then on.
     func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String
+    /// What a new event like that one would be.
+    func copy(ofEvent id: String, start: Date) -> NewEvent?
+    /// The provider's own screen to finish a new event on, with what an app can't set, such as
+    /// guests. Closes with whether it was saved.
+    func editor(for event: NewEvent, close: @escaping (Bool) -> Void) -> UIViewController?
     /// The provider's own screen for an event, to read all of it, change it or answer it.
     /// `start` tells the repeats of one event apart. Nil if it isn't there any more.
     func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController?
@@ -170,6 +177,8 @@ protocol CalendarSource: AnyObject {
 
 extension CalendarSource {
     var hasToAsk: Bool { false }
+    func copy(ofEvent id: String, start: Date) -> NewEvent? { nil }
+    func editor(for event: NewEvent, close: @escaping (Bool) -> Void) -> UIViewController? { nil }
     func grip(onEvent id: String, start: Date) -> Grip? { nil }
     func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String { throw CalendarWriteError.notFound }
     func usualAlerts(in calendarID: String, isAllDay: Bool) -> [Int] { [] }

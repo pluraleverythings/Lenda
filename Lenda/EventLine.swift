@@ -259,8 +259,15 @@ struct EventDetail: ViewModifier {
                 }
                 openKey(open)
                 .accessibilityHint("Opens the whole event")
-                .padding(.bottom, -10)
                 .padding(.top, 4)
+                Button { leave { store.duplicate(event) } } label: {
+                    Text("Duplicate").fontWeight(.medium).foregroundStyle(DR.accentInk)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .overlay(alignment: .top) { DR.rule.frame(height: DR.hairline) }
+                .accessibilityHint("Adds another event like it")
+                .padding(.top, -8).padding(.bottom, -10)
             }
             .font(DR.type(.footnote)).foregroundStyle(DR.inkSecondary)
             .multilineTextAlignment(.leading)

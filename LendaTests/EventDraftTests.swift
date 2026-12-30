@@ -180,6 +180,28 @@ final class EventDraftTests: XCTestCase {
                        ["on the day at \(nine)", "1 day before at \(nine)", "2 days before at \(nine)", "1 week before at \(nine)"])
     }
 
+    func test_aCopy_keepsItsName_untilItIsWrittenOn() {
+        let draft = draft("")
+        let slot = Slot(start: TestDate.date(year: 2026, month: 12, day: 29, hour: 14), end: TestDate.date(year: 2026, month: 12, day: 29, hour: 14, minute: 30))
+        let work = EventCalendar(id: "work", title: "Work", cgColor: nil)
+        // Its name has all that a line can say.
+        let event = NewEvent(title: "Daily review every Friday at 9, remind me 1 hour before", slot: slot, location: "Room 4", calendarID: "work",
+                             alerts: [], notes: "Slides", url: URL(string: "https://example.com"))
+        draft.copy(event, to: work)
+        XCTAssertEqual(draft.event, event)
+        XCTAssertEqual(draft.alternatives, [])
+        let later = Slot(start: slot.start + 86_400, end: slot.end + 86_400)
+        draft.picked = later
+        XCTAssertEqual(draft.event?.slot, later)
+        draft.line = "Planning tomorrow at 3pm"
+        XCTAssertEqual(draft.event?.title, "Planning")
+        XCTAssertEqual(draft.event?.slot.start, TestDate.date(year: 2026, month: 12, day: 29, hour: 15))
+        XCTAssertEqual(draft.event?.location, "Room 4")
+        draft.copy(NewEvent(title: "1:1", slot: slot.wholeDays(in: TestDate.calendar), calendarID: "gone"), to: nil)
+        XCTAssertEqual(draft.event?.slot.isAllDay, true)
+        XCTAssertEqual(draft.calendar, work)
+    }
+
     func test_repeats_inWords() {
         func text(_ repeats: Repeats) -> String { repeats.text(in: TestDate.mondayCalendar) }
         XCTAssertEqual(text(Repeats(.week, days: Repeats.weekdays)), "every weekday")

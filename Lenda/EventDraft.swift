@@ -56,6 +56,22 @@ final class EventDraft: ObservableObject {
         set { alertPick = newValue.map { ($0, slot.isAllDay, reading.alerts) } }
     }
 
+    @Published var notes = ""
+    /// The event this is another one like. Its name is taken as it is, for as long as it is left alone.
+    private(set) var copied: NewEvent?
+    var isCopy: Bool { copied.map { $0.title == line } ?? false }
+
+    /// Starts out as another event like one there is, on the same calendar if that takes events.
+    func copy(_ event: NewEvent, to calendar: EventCalendar?) {
+        copied = event
+        line = event.title
+        point(at: event.slot)
+        repeats = nil
+        alerts = event.alerts
+        notes = event.notes ?? ""
+        self.calendar = calendar ?? self.calendar
+    }
+
     /// The model's idea of when, and the title without the words it came from.
     private var hinted: (slot: Slot, title: String)?
 
@@ -80,11 +96,13 @@ final class EventDraft: ObservableObject {
 
     /// The other ways to read the line. Empty when it is clear, or set by hand.
     var alternatives: [Slot] {
+        guard !isCopy else { return [] }
         let all = [reading.slot] + reading.alternatives + (hinted.map { [$0.slot] } ?? [])
         return all.count > 1 && all.contains(slot) ? all.filter { $0 != slot } : []
     }
 
     var title: String {
+        if isCopy, let copied { return copied.title }
         let rest = location.flatMap { Self.title(fullTitle, without: $0) } ?? fullTitle
         return rest.isEmpty ? String(localized: "New event") : rest
     }
@@ -95,11 +113,12 @@ final class EventDraft: ObservableObject {
 
     var event: NewEvent? {
         guard let calendar, !line.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        return NewEvent(title: title, slot: slot, location: place, calendarID: calendar.id, repeats: repeats, alerts: alerts)
+        return NewEvent(title: title, slot: slot, location: place, calendarID: calendar.id, repeats: repeats, alerts: alerts,
+                        notes: notes.isEmpty ? nil : notes, url: copied?.url)
     }
 
     /// Only once it has moved out of the title.
-    var place: String? { location.flatMap { Self.title(fullTitle, without: $0) == nil ? nil : $0 } }
+    var place: String? { location.flatMap { Self.title(fullTitle, without: $0) == nil ? nil : $0 } ?? copied?.location }
 
     private func lineChanged() {
         reader.now = clock()

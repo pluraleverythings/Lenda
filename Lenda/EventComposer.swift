@@ -10,7 +10,12 @@ struct EventComposer: View {
     let close: () -> Void
 
     @FocusState private var isWriting: Bool
+    @FocusState private var isNoting: Bool
     @State private var isPicking = false
+    @State private var showsNotes = false
+    /// The system's screen, for guests.
+    @State private var editor: Editor?
+    private struct Editor: Identifiable { let id = UUID(); let screen: UIViewController }
     @State private var problem: String?
     /// What an event gets there when nothing is said about alerts.
     @State private var usualAlerts: [Int] = []
@@ -31,7 +36,15 @@ struct EventComposer: View {
 
     var body: some View {
         Panel(close: close) { content } footer: { keys }
-        .onAppear { if !voice.isOn { isWriting = true } }
+        .onAppear {
+            if draft.copied != nil {
+                isPicking = true    // when is all that has to be new
+                showsNotes = !draft.notes.isEmpty
+            } else if !voice.isOn {
+                isWriting = true
+            }
+        }
+        .sheet(item: $editor) { Hosted(controller: $0.screen).ignoresSafeArea().interactiveDismissDisabled() }
         .onDisappear {
             voice.stop()
             store.outline = nil
@@ -75,6 +88,13 @@ struct EventComposer: View {
             Rectangle().fill(DR.rule).frame(height: DR.hairline)
             if voice.isOn { Grille(levels: voice.levels) }
             preview
+            if showsNotes {
+                TextField("Notes", text: $draft.notes, axis: .vertical).lineLimit(1...5)
+                    .font(DR.type(.subheadline)).foregroundStyle(DR.ink)
+                    .focused($isNoting)
+                    .padding(10)
+                    .background { RoundedRectangle(cornerRadius: 8).strokeBorder(DR.unlit) }
+            }
             if isPicking {
                 SlotPickers(slot: Binding { draft.slot } set: { draft.picked = $0 }, calendar: draft.reader.calendar)
                 if draft.repeats != nil { LastDayPicker(repeats: $draft.repeats, start: draft.slot.start, calendar: draft.reader.calendar) }
@@ -142,6 +162,11 @@ struct EventComposer: View {
                 .accessibilityHint(draft.slot.isAllDay ? "Gives it a time" : "Opens date and time pickers")
                 repeatMenu
                 AlertMenu(alerts: alerts, isAllDay: draft.slot.isAllDay, calendar: draft.reader.calendar) { draft.alerts = $0 }
+                Button { note(!showsNotes) } label: { SetKey(symbol: "text.alignleft", text: String(localized: "notes"), isOn: showsNotes || !draft.notes.isEmpty) }
+                    .accessibilityValue(draft.notes)
+                Button(action: invite) { SetKey(symbol: "person.badge.plus", text: String(localized: "invite"), isOn: false) }
+                    .disabled(draft.event == nil).opacity(draft.event == nil ? 0.5 : 1)
+                    .accessibilityHint("Goes on in the system's own screen, which can invite people")
                 alternatives
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -174,7 +199,28 @@ struct EventComposer: View {
         isPicking = isOn
         guard isOn else { return }
         isWriting = false
+        isNoting = false
         voice.stop()
+    }
+
+    private func note(_ isOn: Bool) {
+        showsNotes = isOn
+        guard isOn else { return }
+        isPicking = false
+        voice.stop()
+        Task { isNoting = true }    // once it is there
+    }
+
+    /// An app can't add people itself.
+    private func invite() {
+        guard let event = draft.event else { return }
+        (isWriting, isNoting) = (false, false)
+        voice.stop()
+        editor = store.editor(for: event) { isSaved in
+            editor = nil
+            if isSaved { close() }    // or everything is still here
+        }.map { Editor(screen: $0) }
+        if editor == nil { problem = CalendarWriteError.noCalendar.localizedDescription }
     }
 
     /// One press gives a whole day a time, at the next full hour if it is today.
@@ -281,7 +327,7 @@ struct EventComposer: View {
     /// Something worth knowing before adding it.
     private var note: String? {
         if draft.calendar == nil { return String(localized: "There is no calendar that events can be added to.") }
-        if draft.reading.mentionsRepeat, draft.repeats == nil { return String(localized: "Adds this one time. Choose above how often it repeats.") }
+        if draft.reading.mentionsRepeat, !draft.isCopy, draft.repeats == nil { return String(localized: "Adds this one time. Choose above how often it repeats.") }
         if draft.repeats != nil, draft.repeats?.until == nil, draft.title.range(of: #"\b(until|till)\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
             return String(localized: "Repeats for ever. Choose above when it ends.")
         }
@@ -319,7 +365,7 @@ struct EventComposer: View {
         guard !line.isEmpty else { return }
         try? await Task.sleep(for: .seconds(0.6))
         guard !Task.isCancelled else { return }
-        if let hints = await EventHints.hints(for: line), !Task.isCancelled { draft.apply(hints, to: line) }
+        if !draft.isCopy, let hints = await EventHints.hints(for: line), !Task.isCancelled { draft.apply(hints, to: line) }
         guard !Task.isCancelled, !voice.isOn else { return }
         var words = AttributedString([draft.title, dayText(draft.slot), timeText(draft.slot), draft.repeats?.text(in: draft.reader.calendar),
                                       alerts.isEmpty ? nil : String(localized: "alert \(alerts.map { Alert.text($0, isAllDay: draft.slot.isAllDay, calendar: draft.reader.calendar) }.formatted())"), note].compactMap { $0 }.joined(separator: ", "))
