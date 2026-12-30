@@ -84,6 +84,7 @@ final class EventKitCalendarSource: CalendarSource {
         event.startDate = new.slot.start
         // EventKit's whole days end within the last one, not at the midnight after it.
         event.endDate = new.slot.isAllDay ? new.slot.end - 1 : new.slot.end
+        if let repeats = new.repeats { event.recurrenceRules = [EKRecurrenceRule(repeats)] }
         try store.save(event, span: .thisEvent, commit: true)
         return SavedEvent(id: event.eventIdentifier, event: new)
     }
@@ -93,7 +94,8 @@ final class EventKitCalendarSource: CalendarSource {
         guard let event = saved.id.flatMap(store.event(withIdentifier:)) else {
             throw CalendarWriteError.notFound
         }
-        try store.remove(event, span: .thisEvent, commit: true)
+        // By its identifier that is the first one, so this takes all of them.
+        try store.remove(event, span: .futureEvents, commit: true)
     }
 
     func screen(forEvent id: String, start: Date, close: @escaping () -> Void) -> UIViewController? {
@@ -110,6 +112,22 @@ final class EventKitCalendarSource: CalendarSource {
     private static func isOff(_ event: EKEvent) -> Bool {
         event.status == .canceled
             || event.attendees?.first(where: \.isCurrentUser)?.participantStatus == .declined
+    }
+}
+
+private extension EKRecurrenceRule {
+    convenience init(_ repeats: Repeats) {
+        let unit: EKRecurrenceFrequency = switch repeats.unit {
+        case .day: .daily
+        case .week: .weekly
+        case .month: .monthly
+        case .year: .yearly
+        }
+        let days = repeats.days.sorted().compactMap(EKWeekday.init).map { EKRecurrenceDayOfWeek($0) }
+        // Up to the end of that day.
+        let end = repeats.until.flatMap { Calendar.current.dateInterval(of: .day, for: $0) }.map { EKRecurrenceEnd(end: $0.end - 1) }
+        self.init(recurrenceWith: unit, interval: repeats.every, daysOfTheWeek: days.isEmpty ? nil : days, daysOfTheMonth: nil,
+                  monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: end)
     }
 }
 

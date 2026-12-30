@@ -119,4 +119,32 @@ final class EventDraftTests: XCTestCase {
         XCTAssertEqual(draft.title, "Lunch at Rosa's")
         XCTAssertNil(draft.place)
     }
+
+    func test_repeats_fromTheLine_orByHand_untilTheLineSaysAnother() {
+        let draft = draft("Yoga every Tuesday at 6pm")
+        XCTAssertEqual(draft.event?.repeats, Repeats(.week))
+        draft.repeats = Repeats(.month)
+        draft.line = "Yoga with Ana every Tuesday at 6pm"
+        XCTAssertEqual(draft.event?.repeats, Repeats(.month))
+        draft.repeats = nil
+        XCTAssertNil(draft.event?.repeats)
+        draft.line = "Yoga with Ana every day at 6pm"
+        XCTAssertEqual(draft.event?.repeats, Repeats(.day))
+    }
+
+    func test_repeats_startOnADayTheyFallOn_andNeverEndBeforeIt() {
+        let draft = draft("Standup Saturday at 9:00")
+        draft.repeats = Repeats(.week, days: [2, 3, 4, 5, 6], until: TestDate.date(year: 2026, month: 12, day: 29))
+        XCTAssertEqual(draft.slot.start, TestDate.date(year: 2027, month: 1, day: 4, hour: 9))
+        XCTAssertEqual(draft.slot.end, TestDate.date(year: 2027, month: 1, day: 4, hour: 10))
+        XCTAssertEqual(draft.repeats?.until, TestDate.date(year: 2027, month: 1, day: 4))
+    }
+
+    func test_repeats_inWords() {
+        func text(_ repeats: Repeats) -> String { repeats.text(in: TestDate.mondayCalendar) }
+        XCTAssertEqual(text(Repeats(.week, days: Repeats.weekdays)), "every weekday")
+        XCTAssertEqual(text(Repeats(.week, days: [1, 3])), "Tue and Sun")
+        XCTAssertEqual(text(Repeats(.week, every: 2, days: [3, 5])), "every 2 weeks, Tue and Thu")
+        XCTAssertEqual(text(Repeats(.month, every: 3)), "every 3 months")
+    }
 }

@@ -35,8 +35,11 @@ beside them, with the year in the corner.
   one line.
 - **Add an event by writing one line.** Tap + and write "Lunch with Ana tomorrow at 1", or
   hold + and say it. The page turns to that day and the event is sketched on its dial. If a
-  line can be read two ways, the other one is a tap away. Nothing is saved until you press
+  line can be read two ways, the other one is a tap away. Keys below the line set the date, the time and
+  how often it repeats by hand. Nothing is saved until you press
   Add, and for a few seconds after that Undo takes it back.
+- **Events that repeat.** "Yoga every Tuesday at 6pm until 9 March", "standup every weekday at 9:30", or pick
+  it from the repeat key. Undo takes back all of them.
 - **Or point at a time.** Rest a finger on an empty part of a dial, on a day or in the week, slide
   to the right quarter of an hour and let go. Then all that is left to write is what it is.
 - **A week on one page.** The **week** key, or a swipe to the left, puts a dial per day side by

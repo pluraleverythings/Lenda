@@ -69,12 +69,42 @@ struct Slot: Hashable {
     }
 }
 
+/// How often an event comes back.
+struct Repeats: Hashable {
+    enum Unit { case day, week, month, year }
+    var unit: Unit
+    var every: Int
+    /// Those of a week, numbered as `Calendar` does. Empty for the one it starts on.
+    var days: Set<Int>
+    /// The last day it can fall on.
+    var until: Date?
+
+    init(_ unit: Unit, every: Int = 1, days: Set<Int> = [], until: Date? = nil) {
+        (self.unit, self.every, self.days, self.until) = (unit, every, days, until)
+    }
+
+    static let weekdays: Set = [2, 3, 4, 5, 6], weekend: Set = [7, 1]
+
+    /// The first time it falls on one of its days, because an event always takes place on the day it starts.
+    func first(from slot: Slot, in calendar: Calendar) -> Slot { slot.onto(days, in: calendar) }
+}
+
+extension Slot {
+    /// As it is, or moved on to the first of some days of the week.
+    func onto(_ days: Set<Int>, in calendar: Calendar) -> Slot {
+        func moved(_ date: Date, _ wait: Int) -> Date { calendar.date(byAdding: .day, value: wait, to: date) ?? date }
+        guard let wait = (0..<7).first(where: { days.contains(calendar.component(.weekday, from: moved(start, $0))) }) else { return self }
+        return Slot(start: moved(start, wait), end: moved(end, wait), isAllDay: isAllDay)
+    }
+}
+
 /// An event to be written to a calendar.
 struct NewEvent: Equatable {
     var title: String
     var slot: Slot
     var location: String?
     var calendarID: String
+    var repeats: Repeats?
 }
 
 /// An event this app has written.
@@ -115,7 +145,7 @@ protocol CalendarSource: AnyObject {
     /// Those that events can be added to, the user's default first.
     var writableCalendars: [EventCalendar] { get }
     func add(_ event: NewEvent) throws -> SavedEvent
-    /// Removes that one event, or throws and removes nothing.
+    /// Removes that event, with all its repeats, or throws and removes nothing.
     func remove(_ saved: SavedEvent) throws
     /// The provider's own screen for an event, to read all of it, change it or answer it.
     /// `start` tells the repeats of one event apart. Nil if it isn't there any more.

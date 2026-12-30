@@ -138,12 +138,85 @@ final class EventReaderTests: XCTestCase {
         XCTAssertEqual(summary(read("Visit 2/5", dayFirst: false)), "5/2+1 Visit")
     }
 
-    func test_repeats_areNoticed() {
-        XCTAssertEqual(summary(read("Yoga every Tuesday at 6pm")), "29/12 18:00-19:00 Yoga")
-        XCTAssertTrue(read("Yoga every Tuesday at 6pm").repeats)
-        XCTAssertFalse(read("Yoga Tuesday").repeats)
-        XCTAssertEqual(summary(read("Yoga Tuesdays at 6pm")), "29/12 18:00-19:00 Yoga")
-        XCTAssertTrue(read("Yoga Tuesdays at 6pm").repeats)
+    func test_repeats() {
+        let weekdays: Set = [2, 3, 4, 5, 6]
+        func day(_ day: Int, _ month: Int) -> Date { TestDate.date(year: 2027, month: month, day: day) }
+        let expected: [(String, String, Repeats?)] = [
+            ("Yoga every Tuesday at 6pm", "29/12 18:00-19:00 Yoga", Repeats(.week)),
+            ("Yoga Tuesdays at 6pm", "29/12 18:00-19:00 Yoga", Repeats(.week)),
+            ("Yoga every other Tuesday at 6pm", "29/12 18:00-19:00 Yoga", Repeats(.week, every: 2)),
+            ("Yoga weekly on Tuesday at 6pm", "29/12 18:00-19:00 Yoga", Repeats(.week)),
+            ("Gym every Tuesday and Thursday at 6pm", "29/12 18:00-19:00 Gym", Repeats(.week, days: [3, 5])),
+            ("Gym on Wednesdays, Fridays and Sundays at 6pm", "30/12 18:00-19:00 Gym", Repeats(.week, days: [4, 6, 1])),
+            ("Standup every weekday at 9:30", "30/12 09:30-10:30 ?30/12 21:30-22:30 Standup", Repeats(.week, days: weekdays)),
+            ("Water plants every day", "30/12+1 Water plants", Repeats(.day)),
+            ("Pills every morning", "30/12 09:00-10:00 ?30/12+1 Pills", Repeats(.day)),
+            ("Bins every two weeks", "30/12+1 Bins", Repeats(.week, every: 2)),
+            ("Bins fortnightly", "30/12+1 Bins", Repeats(.week, every: 2)),
+            ("Rent monthly on 1 January", "1/1+1 Rent", Repeats(.month)),
+            ("Rent every 3 months", "30/12+1 Rent", Repeats(.month, every: 3)),
+            ("Anna's birthday 5 January every year", "5/1+1 Anna's birthday", Repeats(.year)),
+            // From another day on, and up to one
+            ("Yoga every Tuesday from 7 January at 6pm", "12/1 18:00-19:00 Yoga", Repeats(.week)),
+            ("Yoga every Tuesday at 6pm until 9 March", "29/12 18:00-19:00 Yoga", Repeats(.week, until: day(9, 3))),
+            ("Course every day from 5 to 8 February", "5/2+1 Course", Repeats(.day, until: day(8, 2))),
+            ("Festival every year from 5 to 8 February", "5/2+4 Festival", Repeats(.year)),
+            ("Swim every day at 1pm until 2pm", "30/12 13:00-14:00 Swim", Repeats(.day)),
+            ("Yoga every Tuesday until 9 March at 7pm", "29/12 19:00-20:00 Yoga", Repeats(.week, until: day(9, 3))),
+            ("Yoga daily until 8 January at 7am", "30/12 07:00-08:00 Yoga", Repeats(.day, until: day(8, 1))),
+            ("Yoga every Monday until 7 March 6-7pm", "28/12 18:00-19:00 Yoga", Repeats(.week, until: day(7, 3))),
+            ("Yoga every day until the end of March", "30/12+1 Yoga", Repeats(.day, until: day(31, 3))),
+            ("Yoga every Tuesday until February", "29/12+1 Yoga", Repeats(.week, until: day(28, 2))),
+            ("Yoga every Tuesday from 5 January for 6 weeks", "5/1+1 Yoga", Repeats(.week, until: day(15, 2))),
+            ("Pills every day from 1 February to 3 March", "1/2+1 Pills", Repeats(.day, until: day(3, 3))),
+            // Parts of the day
+            ("Yoga every Tuesday morning", "29/12 09:00-10:00 ?29/12+1 Yoga", Repeats(.week)),
+            ("Drinks every Friday night", "1/1 19:00-20:00 ?1/1+1 Drinks", Repeats(.week)),
+            ("Run every weekday morning", "30/12 09:00-10:00 ?30/12+1 Run", Repeats(.week, days: weekdays)),
+            // Several days
+            ("Class every Monday-Friday at 9:00", "28/12 09:00-10:00 ?28/12 21:00-22:00 ?29/12 09:00-10:00 Class", Repeats(.week, days: weekdays)),
+            ("Class Monday to Friday every week at 13:00", "28/12 13:00-14:00 Class", Repeats(.week, days: weekdays)),
+            ("Gym every tue/thu at 6pm", "29/12 18:00-19:00 Gym", Repeats(.week, days: [3, 5])),
+            ("Gym every two weeks on Tuesday and Thursday at 6pm", "29/12 18:00-19:00 Gym", Repeats(.week, every: 2, days: [3, 5])),
+            ("Class every Monday 9 to 5", "28/12 09:00-17:00 ?28/12 21:00-05:00 ?4/1 09:00-17:00 Class", Repeats(.week)),
+            ("Gym every Tuesday 6-7", "29/12 18:00-19:00 ?29/12 06:00-07:00 Gym", Repeats(.week)),
+            ("Work Monday to Friday 9 to 5 weekly", "28/12 09:00-17:00 ?28/12 21:00-05:00 ?29/12 09:00-17:00 Work", Repeats(.week, days: weekdays)),
+            ("Buy 2-3 eggs every Monday", "28/12+1 Buy 2-3 eggs", Repeats(.week)),
+            ("Swim every day from 13:00 until 14:00 until 5 March", "30/12 13:00-14:00 Swim", Repeats(.day, until: day(5, 3))),
+            ("Swim every Monday from 4 until 6 until 1 March", "28/12 16:00-18:00 Swim", Repeats(.week, until: day(1, 3))),
+            ("Yoga Tuesdays until Friday 5 March at 6pm", "29/12 18:00-19:00 Yoga", Repeats(.week, until: day(5, 3))),
+            ("Pills every day until the end of December", "30/12+1 Pills", Repeats(.day, until: TestDate.date(year: 2026, month: 12, day: 31))),
+            ("Pills every day for a month", "30/12+1 Pills", Repeats(.day, until: day(29, 1))),
+            ("Holiday every year for a week", "30/12+1 Holiday for a week", Repeats(.year)),
+            ("Rent on the 1st of every month", "1/1+1 Rent", Repeats(.month)),
+            // Once
+            ("Dinner at Ruby Tuesdays tomorrow at 7", "29/12 19:00-20:00 ?29/12 07:00-08:00 Dinner at Ruby Tuesdays", nil),
+            ("Yoga Tuesday at 6pm", "29/12 18:00-19:00 Yoga", nil),
+        ]
+        for (line, text, repeats) in expected {
+            XCTAssertEqual(summary(read(line)), text, line)
+            XCTAssertEqual(read(line).repeats, repeats, line)
+        }
+    }
+
+    /// Said, but not in a way that can be read, or maybe only part of a name.
+    func test_repeatsItCantRead_areMentioned() {
+        for line in ["Book club every first Monday of the month", "Lunch first Monday of every month at 1", "Lunch last Friday of each month", "Rent last day of every month", "Report end of every month", "Weekly review tomorrow at 9:00"] {
+            XCTAssertNil(read(line).repeats, line)
+            XCTAssertTrue(read(line).mentionsRepeat, line)
+        }
+        XCTAssertFalse(read("Yoga Tuesday").mentionsRepeat)
+        XCTAssertFalse(read("Yoga every Tuesday").mentionsRepeat)
+        XCTAssertEqual(read("Weekly review tomorrow at 9:00").title, "Weekly review")
+    }
+
+    /// It is read again with every letter, so it can't take longer than a frame.
+    func test_aLongLine_isReadInNoTime() {
+        let line = "Gym every Monday at 7 until the end of term with Ana and Bob until 5 March"
+        _ = read(line)
+        let start = Date()
+        for _ in 0..<20 { _ = read(line) }
+        XCTAssertLessThan(Date().timeIntervalSince(start) / 20, 0.016)
     }
 
     func test_clockChanges_keepTheTimeSaid() {

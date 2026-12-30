@@ -16,7 +16,6 @@ struct EventComposer: View {
     @State private var written = ""
     /// The line as speaking left it, to notice when it was changed by hand.
     @State private var heard = ""
-    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
 
     init(store: CalendarStore, draft: EventDraft, close: @escaping () -> Void) {
@@ -69,7 +68,10 @@ struct EventComposer: View {
             Rectangle().fill(DR.rule).frame(height: DR.hairline)
             if voice.isOn { Grille(levels: voice.levels) }
             preview
-            if isPicking { SlotPickers(slot: Binding { draft.slot } set: { draft.picked = $0 }, calendar: draft.reader.calendar) }
+            if isPicking {
+                SlotPickers(slot: Binding { draft.slot } set: { draft.picked = $0 }, calendar: draft.reader.calendar)
+                if draft.repeats != nil { LastDayPicker(repeats: $draft.repeats, start: draft.slot.start, calendar: draft.reader.calendar) }
+            }
             if let note = problem ?? voice.problem ?? note {
                 Text(note).font(DR.type(.footnote))
                     .foregroundStyle(problem ?? voice.problem == nil ? DR.inkSecondary : DR.error)
@@ -121,24 +123,17 @@ struct EventComposer: View {
 
     private var preview: some View {
         VStack(alignment: .leading, spacing: 8) {
-            let days = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
-            days {
-                Button {
-                    isPicking.toggle()
-                    if isPicking {
-                        isWriting = false
-                        voice.stop()
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(dayText(draft.slot)).font(DR.type(.subheadline, .semibold)).foregroundStyle(DR.ink)
-                        Image(systemName: isPicking ? "chevron.up" : "chevron.down").swaps(isPicking).font(DR.type(.caption2, .semibold))
-                            .foregroundStyle(DR.inkSecondary)
-                    }
-                    .frame(minHeight: 32).contentShape(Rectangle().inset(by: -6))
+            // All that can be set by hand, in sight.
+            Wrap(spacing: 8, lineSpacing: 2) {
+                Button { pick(!isPicking) } label: { SetKey(symbol: "calendar", text: dayText(draft.slot), isOn: isPicking) }
+                    .accessibilityLabel("Date: \(dayText(draft.slot))")
+                    .accessibilityHint("Opens date and time pickers")
+                Button(action: pickTime) {
+                    SetKey(symbol: "clock", text: draft.slot.isAllDay ? String(localized: "set a time") : timeText(draft.slot), isOn: isPicking && !draft.slot.isAllDay)
                 }
-                .accessibilityLabel("When: \(dayText(draft.slot)), \(timeText(draft.slot))")
-                .accessibilityHint("Opens date and time pickers")
+                .accessibilityLabel("Time: \(timeText(draft.slot))")
+                .accessibilityHint(draft.slot.isAllDay ? "Gives it a time" : "Opens date and time pickers")
+                repeatMenu
                 alternatives
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -165,6 +160,47 @@ struct EventComposer: View {
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
+    }
+
+    private func pick(_ isOn: Bool) {
+        isPicking = isOn
+        guard isOn else { return }
+        isWriting = false
+        voice.stop()
+    }
+
+    /// One press gives a whole day a time, at the next full hour if it is today.
+    private func pickTime() {
+        guard draft.slot.isAllDay else { return pick(!isPicking) }
+        let calendar = draft.reader.calendar, now = store.now()
+        let hour = calendar.isDate(draft.slot.start, inSameDayAs: now) ? min(23, calendar.component(.hour, from: now) + 1) : 9
+        let start = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: draft.slot.start) ?? draft.slot.start
+        // On its last day, if there are more.
+        let days = calendar.dateComponents([.day], from: draft.slot.start, to: draft.slot.end - 1).day ?? 0
+        draft.picked = Slot(start: start, end: (calendar.date(byAdding: .day, value: days, to: start) ?? start) + 3600)
+        pick(true)
+    }
+
+    private var repeatMenu: some View {
+        let rule = draft.repeats.map { Repeats($0.unit, every: $0.every, days: $0.days) }    // whenever it ends
+        let usual = [Repeats(.day), Repeats(.week, days: Repeats.weekdays), Repeats(.week), Repeats(.week, every: 2), Repeats(.month), Repeats(.year)]
+        return Menu {
+            Picker("Repeats", selection: Binding { rule } set: { new in
+                draft.repeats = new.map { Repeats($0.unit, every: $0.every, days: $0.days, until: draft.repeats?.until) }
+            }) {
+                Text("Doesn't repeat").tag(Repeats?.none)
+                ForEach(usual + (rule.map { usual.contains($0) ? [] : [$0] } ?? []), id: \.self) { Text($0.text(in: draft.reader.calendar)).tag(Optional($0)) }
+            }
+            if draft.repeats != nil { Button("Until a day…") { endRepeats() } }
+        } label: {
+            SetKey(symbol: "repeat", text: draft.repeats?.text(in: draft.reader.calendar) ?? String(localized: "once"), isOn: draft.repeats != nil)
+        }
+        .accessibilityLabel("Repeats: \(draft.repeats?.text(in: draft.reader.calendar) ?? String(localized: "once"))")
+    }
+
+    private func endRepeats() {
+        if draft.repeats?.until == nil { draft.repeats?.until = LastDayPicker.standard(from: draft.slot.start, in: draft.reader.calendar) }
+        pick(true)
     }
 
     /// The draft as the agenda will show it.
@@ -237,7 +273,10 @@ struct EventComposer: View {
     /// Something worth knowing before adding it.
     private var note: String? {
         if draft.calendar == nil { return String(localized: "There is no calendar that events can be added to.") }
-        if draft.reading.repeats { return String(localized: "Adds this one time. Repeating events aren't supported yet.") }
+        if draft.reading.mentionsRepeat, draft.repeats == nil { return String(localized: "Adds this one time. Choose above how often it repeats.") }
+        if draft.repeats != nil, draft.repeats?.until == nil, draft.title.range(of: #"\b(until|till)\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
+            return String(localized: "Repeats for ever. Choose above when it ends.")
+        }
         if draft.slot.end <= store.now() { return String(localized: "This is in the past.") }
         let hours = draft.slot.end.timeIntervalSince(draft.slot.start) / 3600
         if !draft.slot.isAllDay, hours > 12 { return String(localized: "That's \(Int(hours)) hours long.") }
@@ -270,7 +309,7 @@ struct EventComposer: View {
         guard !Task.isCancelled else { return }
         if let hints = await EventHints.hints(for: line), !Task.isCancelled { draft.apply(hints, to: line) }
         guard !Task.isCancelled, !voice.isOn else { return }
-        var words = AttributedString([draft.title, dayText(draft.slot), timeText(draft.slot), note].compactMap { $0 }.joined(separator: ", "))
+        var words = AttributedString([draft.title, dayText(draft.slot), timeText(draft.slot), draft.repeats?.text(in: draft.reader.calendar), note].compactMap { $0 }.joined(separator: ", "))
         words.accessibilitySpeechAnnouncementPriority = .low
         AccessibilityNotification.Announcement(words).post()
     }

@@ -102,6 +102,74 @@ struct SlotPickers: View {
     }
 }
 
+/// Whether it repeats for ever, or up to a day.
+struct LastDayPicker: View {
+    @Binding var repeats: Repeats?
+    let start: Date
+    let calendar: Calendar
+
+    /// Three months on, for a start.
+    static func standard(from start: Date, in calendar: Calendar) -> Date {
+        calendar.startOfDay(for: calendar.date(byAdding: .month, value: 3, to: start) ?? start)
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Toggle("Repeats for ever", isOn: Binding { repeats?.until == nil } set: { repeats?.until = $0 ? nil : Self.standard(from: start, in: calendar) })
+            if let until = repeats?.until {
+                DatePicker("Until", selection: Binding { until } set: { repeats?.until = calendar.startOfDay(for: $0) },
+                           in: calendar.startOfDay(for: start)..., displayedComponents: .date)
+            }
+        }
+        .font(DR.type(.subheadline)).foregroundStyle(DR.ink)
+        .tint(DR.accentInk)
+    }
+}
+
+/// What is set for one thing, on a key to change it with.
+struct SetKey: View {
+    let symbol: String
+    let text: String
+    let isOn: Bool
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).font(DR.type(.caption2, .semibold)).foregroundStyle(isOn ? DR.accentInk : DR.inkSecondary)
+            Text(text).font(DR.type(.footnote, .medium)).foregroundStyle(DR.ink).lineLimit(1)
+        }
+        .padding(.horizontal, 10).frame(minHeight: 32)
+        .overlay { Capsule().strokeBorder(isOn ? DR.accentInk : DR.unlit) }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+}
+
+extension Repeats {
+    /// "every week until 5 Mar"
+    func text(in calendar: Calendar) -> String {
+        let often: String
+        if days == Self.weekdays, every == 1 {
+            often = String(localized: "every weekday")
+        } else if !days.isEmpty {
+            // In the order of the week here.
+            let names = calendar.shortWeekdaySymbols
+            let list = days.sorted { ($0 - calendar.firstWeekday + 7) % 7 < ($1 - calendar.firstWeekday + 7) % 7 }.map { names[$0 - 1] }.formatted()
+            often = every == 1 ? list : String(localized: "every \(every) weeks, \(list)")
+        } else {
+            often = switch unit {
+            case .day: every == 1 ? String(localized: "every day") : String(localized: "every \(every) days")
+            case .week: every == 1 ? String(localized: "every week") : String(localized: "every \(every) weeks")
+            case .month: every == 1 ? String(localized: "every month") : String(localized: "every \(every) months")
+            case .year: every == 1 ? String(localized: "every year") : String(localized: "every \(every) years")
+            }
+        }
+        guard let until else { return often }
+        let day = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        // The same day is there every year.
+        return String(localized: "\(often) until \(until.formatted(until.timeIntervalSinceNow > 300 * 86_400 ? day.year() : day))")
+    }
+}
+
 /// Which calendar it is in.
 struct CalendarMenu: View {
     let calendars: [EventCalendar]

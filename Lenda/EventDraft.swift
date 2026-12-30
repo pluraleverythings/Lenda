@@ -27,6 +27,21 @@ final class EventDraft: ObservableObject {
         set { pick = newValue.map { ($0, reading.slot) } }
     }
 
+    /// Set by hand, and what the line said then.
+    @Published private var repeatPick: (repeats: Repeats?, over: Repeats?)?
+
+    /// Set by hand, it holds until the line says something else about it. It never ends before it starts.
+    var repeats: Repeats? {
+        get {
+            var repeats = reading.repeats
+            if let repeatPick, repeatPick.over == repeats { repeats = repeatPick.repeats }
+            guard let rule = repeats, let until = rule.until else { return repeats }
+            repeats?.until = max(until, reader.calendar.startOfDay(for: rule.first(from: picked ?? reading.slot, in: reader.calendar).start))
+            return repeats
+        }
+        set { repeatPick = (newValue, reading.repeats) }
+    }
+
     /// The model's idea of when, and the title without the words it came from.
     private var hinted: (slot: Slot, title: String)?
 
@@ -37,7 +52,10 @@ final class EventDraft: ObservableObject {
         reading = reader.read("")
     }
 
-    var slot: Slot { picked ?? reading.slot }
+    var slot: Slot {
+        let slot = picked ?? reading.slot
+        return repeats?.first(from: slot, in: reader.calendar) ?? slot
+    }
 
     /// Moves it to a time pointed at on a dial, and what is written from here on to that day.
     func point(at slot: Slot) {
@@ -63,7 +81,7 @@ final class EventDraft: ObservableObject {
 
     var event: NewEvent? {
         guard let calendar, !line.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        return NewEvent(title: title, slot: slot, location: place, calendarID: calendar.id)
+        return NewEvent(title: title, slot: slot, location: place, calendarID: calendar.id, repeats: repeats)
     }
 
     /// Only once it has moved out of the title.

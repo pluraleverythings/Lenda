@@ -56,7 +56,7 @@ struct WholeDayBadges: View {
 }
 
 /// Lines of views, each on the first line with room for it, so short ones fill the gaps.
-private struct Wrap: Layout {
+struct Wrap: Layout {
     let spacing: CGFloat
     let lineSpacing: CGFloat
 
