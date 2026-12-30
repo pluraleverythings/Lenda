@@ -128,13 +128,13 @@ struct LastDayPicker: View {
 
 /// What is set for one thing, on a key to change it with.
 struct SetKey: View {
-    let symbol: String
+    var symbol: String?
     let text: String
     let isOn: Bool
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: symbol).font(DR.type(.caption2, .semibold)).foregroundStyle(isOn ? DR.accentInk : DR.inkSecondary)
+            if let symbol { Image(systemName: symbol).font(DR.type(.caption2, .semibold)).foregroundStyle(isOn ? DR.accentInk : DR.inkSecondary) }
             Text(text).font(DR.type(.footnote, .medium)).foregroundStyle(DR.ink).lineLimit(1)
         }
         .padding(.horizontal, 10).frame(minHeight: 32)

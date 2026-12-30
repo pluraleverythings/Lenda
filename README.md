@@ -44,7 +44,8 @@ beside them, with the year in the corner.
   usual alert for that calendar, the one set for the phone in Settings, and leaves it as it is.
 - **Notes and guests.** The notes key opens a place to write them. The invite key goes on in the system's own
   screen, with all that was written so far, because only that can invite people.
-- **Duplicate an event** from its details: the panel opens with the same name, place, notes and alerts, and only the time is left to change.
+- **Duplicate an event** from its details: the panel opens with the same name, place, notes and alerts, and only the time is left to change. The keys
+  +1 day, +1 week and +1 month do that in a tap, and again for one more.
 - **Or point at a time.** Rest a finger on an empty part of a dial, on a day or in the week, slide
   to the right quarter of an hour and let go. Then all that is left to write is what it is.
 - **Move an event** the same way: rest a finger on it on a dial until it lifts, slide it to another time, or in the

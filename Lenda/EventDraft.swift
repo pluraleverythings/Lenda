@@ -72,6 +72,16 @@ final class EventDraft: ObservableObject {
         self.calendar = calendar ?? self.calendar
     }
 
+    /// Moves it on by a day, a week or a month, at the same hours.
+    func move(by unit: Calendar.Component) {
+        let calendar = reader.calendar, slot = slot
+        // Both ends by as many days, or a month could change how long it takes.
+        guard let next = calendar.date(byAdding: unit, value: 1, to: slot.start),
+              let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: slot.start), to: calendar.startOfDay(for: next)).day,
+              let end = calendar.date(byAdding: .day, value: days, to: slot.end) else { return }
+        picked = Slot(start: next, end: end, isAllDay: slot.isAllDay)
+    }
+
     /// The model's idea of when, and the title without the words it came from.
     private var hinted: (slot: Slot, title: String)?
 

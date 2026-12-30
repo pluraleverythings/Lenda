@@ -202,6 +202,16 @@ final class EventDraftTests: XCTestCase {
         XCTAssertEqual(draft.calendar, work)
     }
 
+    func test_aCopy_movesOnByADayAWeekOrAMonth() {
+        let draft = draft(""), start = TestDate.date(year: 2026, month: 12, day: 30, hour: 23)
+        draft.copy(NewEvent(title: "Tea", slot: Slot(start: start, end: start + 7200), calendarID: "work"), to: nil)
+        for (unit, month, day) in [(Calendar.Component.day, 12, 31), (.month, 1, 31), (.month, 2, 28), (.weekOfYear, 3, 7), (.day, 3, 8)] {
+            draft.move(by: unit)
+            let next = TestDate.date(year: month == 12 ? 2026 : 2027, month: month, day: day, hour: 23)
+            XCTAssertEqual(draft.slot, Slot(start: next, end: next + 7200))
+        }
+    }
+
     func test_repeats_inWords() {
         func text(_ repeats: Repeats) -> String { repeats.text(in: TestDate.mondayCalendar) }
         XCTAssertEqual(text(Repeats(.week, days: Repeats.weekdays)), "every weekday")

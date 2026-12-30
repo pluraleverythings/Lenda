@@ -152,6 +152,7 @@ struct EventComposer: View {
 
     private var preview: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if draft.copied != nil { laterKeys }
             // All that can be set by hand, in sight.
             Wrap(spacing: 8, lineSpacing: 2) {
                 Button { pick(!isPicking) } label: { SetKey(symbol: "calendar", text: dayText(draft.slot), isOn: isPicking) }
@@ -195,6 +196,16 @@ struct EventComposer: View {
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
+    }
+
+    /// Where a copy most often goes. Again for one more.
+    private var laterKeys: some View {
+        Wrap(spacing: 8, lineSpacing: 2) {
+            Button { draft.move(by: .day) } label: { SetKey(text: String(localized: "+1 day"), isOn: false) }
+            Button { draft.move(by: .weekOfYear) } label: { SetKey(text: String(localized: "+1 week"), isOn: false) }
+            Button { draft.move(by: .month) } label: { SetKey(text: String(localized: "+1 month"), isOn: false) }
+        }
+        .accessibilityValue(dayText(draft.slot))
     }
 
     private func pick(_ isOn: Bool) {

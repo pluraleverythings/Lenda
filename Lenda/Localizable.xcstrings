@@ -181,6 +181,36 @@
         }
       }
     },
+    "+1 day" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+1 giorno"
+          }
+        }
+      }
+    },
+    "+1 month" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+1 mese"
+          }
+        }
+      }
+    },
+    "+1 week" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+1 settimana"
+          }
+        }
+      }
+    },
     ", before %@ ends" : {
       "localizations" : {
         "it" : {
