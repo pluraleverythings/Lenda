@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// The weeks side by side, one to a page. It shares its place with the days, so switching
+/// The weeks below each other, one to a page. It shares its place with the days, so switching
 /// between the two stays on the same date.
 struct WeekReel: View, Equatable {
     @ObservedObject var store: CalendarStore
     let week: Int
     let showsWeekend: Bool
+    /// Everything in writing too, under dials that make room for it.
+    let showsList: Bool
     /// Goes up each time the list has to return to now.
     let homing: Int
     /// A day the list has to go to instead.
@@ -13,38 +15,51 @@ struct WeekReel: View, Equatable {
     /// To another week.
     let turn: (Int) -> Void
     let open: (DayBucket) -> Void
+    /// Back to the days.
+    let leave: () -> Void
+
+    @Environment(\.isInSight) private var isInSight
 
     nonisolated static func == (old: Self, new: Self) -> Bool {
-        old.week == new.week && old.showsWeekend == new.showsWeekend && old.homing == new.homing && old.picked == new.picked
+        old.week == new.week && old.showsWeekend == new.showsWeekend && old.showsList == new.showsList && old.homing == new.homing && old.picked == new.picked
     }
 
     var body: some View {
         GeometryReader { proxy in
-            TabView(selection: Binding { week } set: { if $0 != week { turn($0) } }) {
-                ForEach(store.weekIndices, id: \.self) { index in
-                    // The pager works out every page there is, seen or not, each time one changes,
-                    // so only those near have content. That goes inside a page that stays: one
-                    // that is swapped for another during a swipe makes the pager skip a week.
-                    Color.clear.overlay {
-                        if abs(index - week) <= 1 {
-                            WeekPage(store: store, index: index, showsWeekend: showsWeekend, homing: homing, picked: picked,
-                                     bottomInset: proxy.safeAreaInsets.bottom, open: open)
+            let height = proxy.size.height + proxy.safeAreaInsets.bottom    // on under the home indicator
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(store.weekIndices, id: \.self) { index in
+                        // Pages that were passed stay, so only those near have content.
+                        Color.clear.frame(width: proxy.size.width, height: height).overlay {
+                            if abs(index - week) <= 1 {
+                                WeekPage(store: store, index: index, showsWeekend: showsWeekend, showsList: showsList, homing: homing,
+                                         picked: picked, bottomInset: proxy.safeAreaInsets.bottom, open: open)
+                            }
                         }
+                        .clipped()
+                        .environment(\.isInSight, isInSight && index == week)    // or VoiceOver would read on into the next
                     }
                 }
+                .scrollTargetLayout()
+                .background { SwipeReader(edge: .trailing, action: leave) }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .ignoresSafeArea(edges: .bottom)    // text runs on under the home indicator
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: Binding { week } set: { if let next = $0, next != week { turn(next) } })
+            .scrollIndicators(.hidden)
+            .frame(height: height)
+            .ignoresSafeArea(edges: .bottom)
         }
     }
 }
 
-/// A week at a glance: a dial for each day on one scale, which stays, over a list of
-/// everything on them. This week's list opens at the present.
+/// A week at a glance: a dial for each day on one scale, with what is on it written there. If
+/// asked, over a list of everything on them, which opens at the present.
 private struct WeekPage: View {
     @ObservedObject var store: CalendarStore
     let index: Int
     let showsWeekend: Bool
+    let showsList: Bool
     let homing: Int
     let picked: Date?
     let bottomInset: CGFloat
@@ -54,10 +69,13 @@ private struct WeekPage: View {
     @Environment(\.locale) private var locale
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Tapped on a dial, and where that is.
+    @State private var opened: DayEvent?
+    @State private var openedFrame = CGRect.zero
 
     private static let padding = DR.horizontalPadding
     /// Between two dials, where the hand's tip fits.
-    private static let gap: CGFloat = 7
+    private static let gap: CGFloat = 5
 
     var body: some View {
         let days = store.days(inWeek: index)
@@ -70,16 +88,22 @@ private struct WeekPage: View {
                 // A phone on its side has no height to share, so there the list goes beside the dials.
                 let isLow = proxy.size.height < DR.lowPage
                 let layout = isLow ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 10))
-                let inner = proxy.size.width / (isLow ? 2 : 1) - 2 * Self.padding
+                // By themselves the dials take all there is, clear of the knob and the keys.
+                let width = showsList ? proxy.size.width / (isLow ? 2 : 1) : proxy.size.width - (isLow ? Knob.outer : 0)
+                let height = isLow ? proxy.size.height - bottomInset - (showsList ? 10 : 60)
+                    : showsList ? min(360, max(230, proxy.size.height * 0.42)) : proxy.size.height - Knob.outer - 6
+                let inner = width - 2 * Self.padding
                 let count = CGFloat(max(1, week.days.count))
                 let track = (inner - DayDial.lettering - Self.gap * (count - 1)) / count
                 layout {
                     dials(week, track: track, now: now)
                         .padding(.horizontal, Self.padding)
-                        .frame(height: isLow ? proxy.size.height - bottomInset - 10 : min(360, max(230, proxy.size.height * 0.42)))
+                        .frame(width: width, height: height)
                         .padding(.top, isLow ? 10 : 0)
-                    if !isLow { DR.rule.frame(height: DR.hairline).padding(.bottom, -10) }
-                    list(week, now: now)
+                    if showsList {
+                        if !isLow { DR.rule.frame(height: DR.hairline).padding(.bottom, -10) }
+                        list(week, now: now)
+                    }
                 }
             }
         }
@@ -118,19 +142,32 @@ private struct WeekPage: View {
         }
     }
 
-    /// Only for the eye and the finger: the text below says the same.
+    /// Whether the dials do. The list says the same, and more of it. What they say is only there
+    /// then, because elements with a label of their own don't heed being hidden.
+    private var speaks: Bool { isInSight && !showsList }
+
     private func dials(_ week: Week, track: CGFloat, now: Date) -> some View {
-        let shape = WeekShape(week: week, left: DayDial.lettering, track: track, gap: Self.gap)
+        let shape = WeekShape(week: week, left: DayDial.lettering, track: track, gap: Self.gap, hasTitles: !showsList)
+        // One for the whole page, that has room for most words.
+        let titleSize: CGFloat = track > 50 ? 10 : 9
+        let minute = Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
         return VStack(spacing: 6) {
             columns(week, track: track) { day in
                 Button { open(day) } label: { head(day).frame(maxWidth: .infinity).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
             }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)    // as large as a column has room for, like the titles
+            .accessibilityHidden(true)
+            .overlay { if speaks { columns(week, track: track, content: { spokenHead($0, week) }).allowsHitTesting(false) } }
             VStack(spacing: 0) {
                 if !week.spans.isEmpty {
                     Canvas { context, _ in
                         for (event, bar) in shape.bars {
-                            context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(event.color.opacity(event.end <= now ? 0.5 : 1)))
+                            let isWritten = bar.height > WeekShape.thin
+                            let line = isWritten ? CGRect(x: bar.minX, y: bar.maxY - 2, width: bar.width, height: 2) : bar
+                            context.fill(Path(roundedRect: line, cornerRadius: 1), with: .color(event.color.opacity(event.end <= now ? 0.5 : 1)))
+                            // In grey, because what has an hour comes first.
+                            if isWritten { context.write(event.title, titleSize, in: CGRect(x: bar.minX + 1, y: bar.minY, width: bar.width - 1, height: bar.height - 2), DR.inkSecondary) }
                         }
                     }
                     .frame(height: shape.barsHeight)
@@ -138,9 +175,10 @@ private struct WeekPage: View {
                 HStack(spacing: 0) {
                     ForEach(week.days) { day in
                         let gutter = day.id == week.days.first?.id ? DayDial.lettering : Self.gap
-                        DayDial(day: day, strip: week.strip(for: day), calendar: store.calendar, now: now,
+                        DayDial(day: day, strip: week.strip(for: day), calendar: store.calendar, now: minute,
                                 outline: store.outline.flatMap { $0.start < day.interval.end && $0.end > day.interval.start ? $0 : nil },
-                                width: gutter + track, gutter: gutter, place: .week)
+                                width: gutter + track, gutter: gutter, titleSize: titleSize, place: .week)
+                            .equatable()    // or every turn of a page would draw three weeks again
                             .overlay {
                                 if day.date == store.today {
                                     NowHand(now: now, place: week.strip(for: day).fraction, track: gutter...gutter + track, width: 4)
@@ -149,13 +187,25 @@ private struct WeekPage: View {
                     }
                 }
             }
+            // Any larger, and there would be one letter to a line. A finger that rests shows it all.
+            .dynamicTypeSize(...(track > 50 ? DynamicTypeSize.xxLarge : .xLarge))
             .overlay {
-                EventFinder(tapped: { if let day = shape.day(at: $0) { open(day) } }) {
+                EventFinder(tapped: { point, height in
+                    if let found = shape.find(point, height: height, now: now, knowledge: store.knowledge), let event = found.event {
+                        openedFrame = found.frame
+                        opened = event
+                    } else if let day = shape.day(at: point) {
+                        open(day)
+                    }
+                }) {
                     shape.find($0, height: $1, now: now, knowledge: store.knowledge)
                 } sketch: {
                     shape.sketch(at: $0, height: $1)
                 }
+                .modifier(EventDetail(event: $opened, anchor: .rect(openedFrame)))
+                .accessibilityHidden(true)
             }
+            .overlay { if speaks { spoken(shape, now: now) } }
         }
         .background {
             columns(week, track: track) { day in
@@ -166,7 +216,39 @@ private struct WeekPage: View {
                 }
             }
         }
-        .accessibilityHidden(true)
+    }
+
+    private func spokenHead(_ day: DayBucket, _ week: Week) -> some View {
+        // Spoken in full on the first of its days.
+        let running = week.spans.map(\.event).filter { $0.day.start < day.date && $0.end > day.date }.map(\.title).joined(separator: ", ")
+        return Color.clear.accessibilityElement()
+            .accessibilityAddTraits([.isHeader, .isButton])
+            .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
+            .accessibilityValue([day.date == store.today ? "Today" : nil, day.events.isEmpty ? store.knowledge.spoken : nil,
+                                 running.isEmpty ? nil : "Continuing: \(running)"]
+                .compactMap { $0 }.joined(separator: ", "))
+            .accessibilityHint("Opens the day")
+            .accessibilityAction { open(day) }
+    }
+
+    /// Each event in its place, for those who can't see what is drawn there.
+    private func spoken(_ shape: WeekShape, now: Date) -> some View {
+        GeometryReader { proxy in
+            Color.clear.accessibilityChildren {
+                ZStack(alignment: .topLeading) {
+                    ForEach(shape.events(height: proxy.size.height), id: \.event.id) { event, frame in
+                        Color.clear.frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
+                            .accessibilityElement()
+                            .accessibilityLabel(event.spoken(event.relation(to: now, next: shape.week.next)))
+                            .accessibilityValue(event.day.start.formatted(.dateTime.weekday(.wide)))
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { (openedFrame, opened) = (frame, event) }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     private func columns(_ week: Week, track: CGFloat, @ViewBuilder content: @escaping (DayBucket) -> some View) -> some View {
@@ -186,7 +268,6 @@ private struct WeekPage: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 
@@ -204,20 +285,36 @@ struct WeekShape {
     let left: CGFloat
     let track: CGFloat
     let gap: CGFloat
+    /// Leaves room to write what the whole-day events are.
+    var hasTitles = false
 
+    /// The most a whole-day event takes that is only a line.
+    static let thin: CGFloat = 4.5
+    /// Of the lines, how many are written. Many would leave too little for the dials.
+    private var written: Int { !hasTitles ? 0 : lines <= 5 ? lines : 3 }
     /// Many whole-day events get thinner, so that they don't push the dials down.
-    private var lineHeight: CGFloat { min(4.5, 36 / CGFloat(lines)) }
+    private var thin: CGFloat { min(Self.thin, 36 / CGFloat(max(1, lines - written))) }
+    private func top(ofLine line: Int) -> CGFloat { CGFloat(min(line, written)) * 17 + CGFloat(max(0, line - written)) * thin }
     private var lines: Int { (week.spans.map(\.line).max() ?? -1) + 1 }
     /// With the space under them.
-    var barsHeight: CGFloat { week.spans.isEmpty ? 0 : CGFloat(lines) * lineHeight + 6 }
+    var barsHeight: CGFloat { week.spans.isEmpty ? 0 : top(ofLine: lines) + 6 }
 
     private func x(_ column: Int) -> CGFloat { left + CGFloat(column) * (track + gap) }
 
     var bars: [(event: DayEvent, bar: CGRect)] {
         week.spans.map { span in
             let start = x(span.columns.lowerBound)
-            return (span.event, CGRect(x: start, y: CGFloat(span.line) * lineHeight,
-                                       width: x(span.columns.upperBound) + track - start, height: lineHeight * 2 / 3))
+            return (span.event, CGRect(x: start, y: top(ofLine: span.line),
+                                       width: x(span.columns.upperBound) + track - start, height: span.line < written ? 16 : thin * 2 / 3))
+        }
+    }
+
+    /// All there are and where, day by day.
+    func events(height: CGFloat) -> [(event: DayEvent, frame: CGRect)] {
+        let bars = bars
+        return week.days.indices.flatMap { column in
+            bars.filter { $0.event.day == week.days[column].interval }.map { ($0.event, $0.bar) }
+                + dial(column, height: height).events.compactMap { found in found.event.map { ($0, found.frame) } }
         }
     }
 
@@ -322,8 +419,8 @@ enum Found {
 struct EventFinder: View {
     /// Of the part that feels the finger, from the left. All of it by default.
     var width: CGFloat?
-    var tapped: (CGPoint) -> Void = { _ in }
-    /// For a point, and the height there is.
+    /// All of these for a point, and the height there is.
+    var tapped: (CGPoint, CGFloat) -> Void = { _, _ in }
     let find: (CGPoint, CGFloat) -> Found?
     let sketch: (CGPoint, CGFloat) -> Found?
 
@@ -336,7 +433,7 @@ struct EventFinder: View {
     var body: some View {
         GeometryReader { proxy in
             let found = finger.flatMap { isSketching ? sketch($0, proxy.size.height) : find($0, proxy.size.height) }
-            TouchReader(tapped: tapped, held: { point in
+            TouchReader(tapped: { tapped($0, proxy.size.height) }, held: { point in
                 if finger == nil { rest = point }
                 if let from = rest, point.map({ hypot($0.x - from.x, $0.y - from.y) > 8 }) ?? true { rest = nil }
                 finger = point
@@ -409,7 +506,7 @@ private struct Tip: View {
     }
 }
 
-/// UIKit's recognisers, because they settle with the pager's which one a touch is for: a
+/// UIKit's recognisers, because they settle with the scroll view's which one a touch is for: a
 /// swipe turns the page, and once a finger has rested the page stays.
 private struct TouchReader: UIViewRepresentable {
     let tapped: (CGPoint) -> Void
@@ -508,7 +605,7 @@ private struct WrittenDay: View {
     private func line(_ event: DayEvent) -> some View {
         let isPast = event.end <= now
         let isNext = event.id == next?.id
-        return EventButton(event: event, relation: isNext ? String(localized: "next, \(event.wait(from: now))") : isPast ? String(localized: "past") : nil, gap: Self.gap) {
+        return EventButton(event: event, relation: event.relation(to: now, next: next), gap: Self.gap) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 TimeBadge(event: event, size: .plain)
                 VStack(alignment: .leading, spacing: 1) {

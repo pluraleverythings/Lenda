@@ -189,37 +189,61 @@ struct EventButton<Label: View>: View {
     let gap: CGFloat
     @ViewBuilder let label: Label
 
-    @EnvironmentObject private var store: CalendarStore
-    @State private var showingDetail = false
-    /// The popover was tapped, and the event opens once it is gone.
-    @State private var isOpening = false
+    @State private var opened: DayEvent?
 
     var body: some View {
-        Button { showingDetail = true } label: {
+        Button { opened = event } label: {
             label.contentShape(Rectangle().inset(by: -gap / 2))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([event.title, event.timeText(), relation, event.location, event.calendarName]
-            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel(event.spoken(relation))
         .accessibilityAddTraits(.isButton)
-        .popover(isPresented: $showingDetail) {
-            detail.onDisappear {
-                guard isOpening else { return }
-                isOpening = false
-                store.open(event)
+        .modifier(EventDetail(event: $opened))
+    }
+}
+
+/// What there is to know about an event, in a popover from the view or a part of it.
+struct EventDetail: ViewModifier {
+    @Binding var event: DayEvent?
+    var anchor: Anchor<CGRect>.Source = .bounds
+
+    @EnvironmentObject private var store: CalendarStore
+    /// What was asked for in the popover, done once it is gone.
+    @State private var next: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content.popover(item: $event, attachmentAnchor: .rect(anchor)) { event in
+            detail(event).onDisappear {
+                next?()
+                next = nil
             }
         }
     }
 
-    private func open() {
-        isOpening = true
-        showingDetail = false
+    private func leave(for next: @escaping () -> Void) {
+        self.next = next
+        event = nil
     }
 
-    private var detail: some View {
+    private func openKey(_ open: @escaping () -> Void) -> some View {
+        Button(action: open) {
+            HStack {
+                Text("Notes, edit, reply")
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").imageScale(.small)
+            }
+            .fontWeight(.medium).foregroundStyle(DR.accentInk)
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .top) { DR.rule.frame(height: DR.hairline) }
+    }
+
+    private func detail(_ event: DayEvent) -> some View {
+        let open = { leave { store.open(event) } }
         // Scrolls when there is more than the space beside the event can show.
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Text(event.title).font(DR.type(.headline, .semibold)).foregroundStyle(DR.ink)
                 Text(event.spanText).foregroundStyle(DR.ink)
@@ -233,20 +257,10 @@ struct EventButton<Label: View>: View {
                         Text(calendar)
                     }
                 }
-                Button(action: open) {
-                    HStack {
-                        Text("Notes, edit, reply")
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.right").imageScale(.small)
-                    }
-                    .fontWeight(.medium).foregroundStyle(DR.accentInk)
-                    .frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .overlay(alignment: .top) { DR.rule.frame(height: DR.hairline) }
+                openKey(open)
+                .accessibilityHint("Opens the whole event")
                 .padding(.bottom, -10)
                 .padding(.top, 4)
-                .accessibilityHint("Opens the whole event")
             }
             .font(DR.type(.footnote)).foregroundStyle(DR.inkSecondary)
             .multilineTextAlignment(.leading)

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A day as an upright scale, hours running down: events as bands across it,
 /// free time left grey with a line at each hour. What is spent is pale; `NowHand` goes over it.
-struct DayDial: View {
+struct DayDial: View, Equatable {
     let day: DayBucket
     let strip: DayStrip
     let calendar: Calendar
@@ -15,6 +15,8 @@ struct DayDial: View {
     var width = Self.width
     /// Room left of the track. Without enough for lettering, there is none.
     var gutter = Self.lettering
+    /// To write on the bands what they are, where that fits.
+    var titleSize: CGFloat?
     /// What to report the outline's place as.
     var place = CalendarStore.Place.day
 
@@ -22,6 +24,12 @@ struct DayDial: View {
     static let lettering: CGFloat = 20
 
     @Environment(\.colorSchemeContrast) private var contrast
+
+    /// For a week, which has many at a time and most of them the same as before.
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.day == b.day && a.strip == b.strip && a.calendar == b.calendar && a.now == b.now && a.outline == b.outline && a.size == b.size
+            && a.width == b.width && a.gutter == b.gutter && a.titleSize == b.titleSize && a.place == b.place
+    }
 
     /// The scale across, at a given size.
     static func track(_ size: Double) -> ClosedRange<CGFloat> { width - 6 - (width - lettering - 6) * CGFloat(size)...width }
@@ -50,11 +58,21 @@ struct DayDial: View {
                 }
             }
 
-            for (event, band) in Self.bands(of: day, on: strip, in: track) {
+            let bands = Self.bands(of: day, on: strip, in: track)
+            for (event, band) in bands {
                 let isOver = event.end <= now
                 // A light edge sets bands off from the scale and from each other.
                 dial.fill(Path(band.insetBy(dx: -CGFloat(size), dy: -CGFloat(size))), with: .color(DR.key))
                 dial.fill(Path(band), with: .color(event.color.opacity(isOver ? 0.5 : 1)))
+            }
+
+            if let titleSize {
+                let ground = DR.key.resolve(in: context.environment)
+                for ((event, _), room) in zip(bands, Self.clear(bands.map(\.band))) {
+                    let color = event.color.resolve(in: context.environment)
+                    let ink = DR.lettering(on: event.end <= now ? color.halfway(to: ground) : color)
+                    dial.write(event.title, titleSize, in: room, margin: room.width < 40 ? 3 : 4, ink)
+                }
             }
 
             guard size > 0 else { return }
@@ -100,6 +118,68 @@ struct DayDial: View {
             let length = CGFloat(strip.fraction(row.event.end)) * track.height - top - 1
             return (row.event, CGRect(x: track.minX + step, y: track.minY + top, width: track.width - step, height: max(2.5, length)))
         }
+    }
+}
+
+extension DayDial {
+    /// What can be seen of each band down to the first one that lies over it.
+    static func clear(_ bands: [CGRect]) -> [CGRect] {
+        bands.enumerated().map { index, band in
+            let end = bands[(index + 1)...].filter { $0.minY < band.maxY && $0.maxY > band.minY }.map(\.minY).min() ?? band.maxY
+            return CGRect(x: band.minX, y: band.minY, width: band.width, height: max(0, min(band.maxY, end) - band.minY))
+        }
+    }
+}
+
+extension GraphicsContext {
+    /// Over as many whole lines as there is room for, or not at all. The margin on the left is
+    /// always there, to line up with what is above. The others give way to the words.
+    func write(_ title: String, _ size: CGFloat, in room: CGRect, margin: CGFloat = 0, _ ink: Color) {
+        func text(_ words: String) -> ResolvedText { resolve(Text(words).font(DR.small(size)).kerning(-0.1).foregroundStyle(ink)) }
+        func measure(_ words: String) -> CGSize { text(words).measure(in: CGSize(width: 10_000, height: 10_000)) }
+        let line = measure("x").height, width = room.width - margin - min(margin, 1.5)
+        // The letters themselves are lower than their line.
+        guard line > 0, line * 0.8 <= room.height - 1 else { return }
+        let lines = title.lines(max(1, Int((room.height - 1 + line * 0.15) / line)), width: width) { measure($0).width }
+        let top = room.minY + min(margin, (room.height - CGFloat(lines.count) * line) / 2)
+        for (index, words) in lines.enumerated() {
+            draw(text(words), in: CGRect(x: room.minX + margin, y: top + CGFloat(index) * line, width: width, height: line + 0.5))
+        }
+    }
+}
+
+extension String {
+    /// Broken between words, or in one that is too long where it may be. What is left over is all
+    /// on the last line, to be cut off there.
+    func lines(_ most: Int, width: CGFloat, measure: (String) -> CGFloat) -> [String] {
+        var lines: [String] = [], rest = split(whereSeparator: \.isWhitespace).map(String.init)
+        while !rest.isEmpty {
+            if lines.count == most - 1 { return lines + [rest.joined(separator: " ")] }
+            var line = rest.removeFirst()
+            if measure(line) > width {
+                let parts = line.hyphenated.components(separatedBy: "\u{AD}")
+                if let count = (1..<max(1, parts.count)).last(where: { measure(parts[..<$0].joined() + "-") <= width }) {
+                    rest.insert(parts[count...].joined(), at: 0)
+                    line = parts[..<count].joined() + "-"
+                }
+            } else {
+                while let next = rest.first, measure(line + " " + next) <= width { line += " " + rest.removeFirst() }
+            }
+            lines.append(line)
+        }
+        return lines
+    }
+
+    /// A word with hidden hyphens where it may be divided.
+    var hyphenated: String {
+        let result = NSMutableString(string: self), all = self as CFString
+        var end = result.length
+        while end > 0 {
+            // From the end, so that the places before stay the same.
+            end = CFStringGetHyphenationLocationBeforeIndex(all, end, CFRange(location: 0, length: CFStringGetLength(all)), 0, Locale.current as CFLocale, nil)
+            if end > 0 { result.insert("\u{AD}", at: end) }
+        }
+        return result as String
     }
 }
 

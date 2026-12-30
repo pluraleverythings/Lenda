@@ -337,8 +337,8 @@ struct FeaturedDay: View {
                 .foregroundStyle(isToday ? DR.accentInk : day.date < today ? DR.inkSecondary : DR.ink)
                 .frame(minWidth: DayDial.width, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
-                Text(relative ?? weekday).font(DR.type(.title)).foregroundStyle(DR.ink)
-                Text(relative == nil ? day.date.formatted(.dateTime.month(.wide)) : weekday)
+                DR.heading(relative ?? weekday, .title)
+                Text((relative == nil ? day.date.formatted(.dateTime.month(.wide)) : weekday).lowercased())
                     .font(DR.type(.footnote)).foregroundStyle(DR.inkSecondary)
             }
             Spacer(minLength: 0)

@@ -58,6 +58,25 @@ enum DR {
             .weight(UIAccessibility.isBoldTextEnabled ? bolder : weight)
     }
 
+    /// As printed on a Braun: small letters, set tight, with figures lighter than words.
+    static func heading(_ title: String, _ style: Font.TextStyle = .title3) -> Text {
+        title.lowercased(with: .autoupdatingCurrent).matches(of: /\d+|\D+/).reduce(Text(verbatim: "")) { line, part in
+            let isNumber = part.output.first?.isNumber == true
+            return line + Text(verbatim: String(part.output)).font(type(style, isNumber ? .regular : .medium)).foregroundStyle(isNumber ? inkSecondary : ink)
+        }
+        .kerning(-0.5)
+    }
+
+    /// For a column that is narrow, such as a day of the week.
+    static func small(_ size: CGFloat) -> Font {
+        .custom("Helvetica Neue", size: size, relativeTo: .caption2).weight(UIAccessibility.isBoldTextEnabled ? .bold : .medium)
+    }
+
+    /// Black or white on any colour, whichever stands out more. That is always 4.5:1 or better.
+    static func lettering(on color: Color.Resolved) -> Color {
+        0.2126 * color.linearRed + 0.7152 * color.linearGreen + 0.0722 * color.linearBlue > 0.179 ? .black : .white
+    }
+
     /// Large figures, set tight. They come at one weight, and only their size says how much they matter.
     static func numeral(_ day: Date, _ size: CGFloat) -> Text {
         let figures = day.formatted(.dateTime.day())
@@ -70,6 +89,13 @@ enum DR {
 
     private static func color(_ shade: @escaping (Palette.Shades) -> Shade) -> Color {
         Color(UIColor { shade($0[PaletteTrait.self].shades).color(in: $0) })
+    }
+}
+
+extension Color.Resolved {
+    /// As it looks at half its strength over another.
+    func halfway(to other: Self) -> Self {
+        Self(red: (red + other.red) / 2, green: (green + other.green) / 2, blue: (blue + other.blue) / 2)
     }
 }
 

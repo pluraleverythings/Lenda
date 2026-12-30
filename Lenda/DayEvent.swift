@@ -84,6 +84,16 @@ struct DayEvent: Identifiable, Equatable {
         return "\(start.formatted(style))–\(end.formatted(style))"
     }
 
+    /// In words, whether it is over or what comes next.
+    func relation(to now: Date, next: DayEvent?) -> String? {
+        id == next?.id ? String(localized: "next, \(wait(from: now))") : end <= now ? String(localized: "past") : nil
+    }
+
+    /// All of it in one breath.
+    func spoken(_ relation: String? = nil) -> String {
+        [title, timeText(), relation, location, calendarName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     /// For detail views: `timeText`, or the full span when it runs over several days.
     var spanText: String {
         let last = max(start, end.addingTimeInterval(-1))    // all-day events end at midnight

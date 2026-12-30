@@ -146,16 +146,83 @@ private final class Ticker: NSObject {
 struct DayScroller<Content: View>: UIViewControllerRepresentable {
     let reel: Reel
     let isShown: Bool
+    /// What a swipe to the left does.
+    let swiped: () -> Void
     @ViewBuilder let content: () -> Content
 
     func makeUIViewController(context: Context) -> DayScrollController {
         let host = UIHostingController(rootView: content())
         host.safeAreaRegions = []    // days run on under the home indicator
-        return DayScrollController(reel: reel, content: host)
+        let controller = DayScrollController(reel: reel, content: host)
+        controller.view.addGestureRecognizer(Swipe(.leading, action: swiped))
+        return controller
     }
 
     func updateUIViewController(_ controller: DayScrollController, context: Context) {
         controller.isShown = isShown
+    }
+}
+
+/// A finger that sets off sideways, at any speed, and acts while it is still on its way. UIKit's,
+/// because once a finger rests on a dial that has the touch, and this doesn't.
+final class Swipe: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
+    /// 1 for the right, -1 for the left.
+    private let side: CGFloat
+    private let action: () -> Void
+
+    init(_ edge: HorizontalEdge, action: @escaping () -> Void) {
+        side = edge == .trailing ? 1 : -1
+        self.action = action
+        super.init(target: nil, action: nil)
+        maximumNumberOfTouches = 1
+        addTarget(self, action: #selector(moved))
+        delegate = self
+    }
+
+    @objc private func moved() {
+        guard state == .changed, translation(in: view).x * side > 40 else { return }
+        state = .cancelled    // once is enough
+        action()
+    }
+
+    func gestureRecognizerShouldBegin(_ own: UIGestureRecognizer) -> Bool {
+        let speed = velocity(in: view)
+        return speed.x * side > abs(speed.y) * 1.5
+    }
+
+    /// Scrolling waits to hear which way the finger went, which it knows as soon as it moves.
+    func gestureRecognizer(_ own: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        (other.view as? UIScrollView)?.panGestureRecognizer === other
+    }
+}
+
+/// Lets the weeks' scroll view, which it is in, be swiped as well.
+struct SwipeReader: UIViewRepresentable {
+    /// The one it goes to.
+    let edge: HorizontalEdge
+    let action: () -> Void
+
+    func makeUIView(context: Context) -> Probe { Probe(swipe: Swipe(edge, action: action)) }
+    func updateUIView(_ view: Probe, context: Context) {}
+
+    final class Probe: UIView {
+        private let swipe: Swipe
+
+        init(swipe: Swipe) {
+            self.swipe = swipe
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+        }
+
+        required init?(coder: NSCoder) { fatalError("not used") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var view = superview
+            while let next = view, !(next is UIScrollView) { view = next.superview }
+            view?.addGestureRecognizer(swipe)    // moves it, if it was on another
+            (view as? UIScrollView)?.scrollsToTop = false    // the top is ten years ago
+        }
     }
 }
 

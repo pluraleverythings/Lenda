@@ -39,13 +39,14 @@ beside them, with the year in the corner.
   Add, and for a few seconds after that Undo takes it back.
 - **Or point at a time.** Rest a finger on an empty part of a dial, on a day or in the week, slide
   to the right quarter of an hour and let go. Then all that is left to write is what it is.
-- **A week on one page.** The **week** key puts a dial per day side by side on one scale, with
-  whole-day events as bars across the days they take. The dials stay while the list below
-  scrolls. It opens at the present, with the next event on a key of its own, and has each
-  event under its first day, with an arrow on a later day that has nothing else. Swipe for
-  another week, tap a day to open it. Rest a finger on the dials, or
-  slide it over them, and the event under it says its name and time. Press **week**
-  again to hide Saturday and Sunday; it then counts what is on them.
+- **A week on one page.** The **week** key, or a swipe to the left, puts a dial per day side by
+  side on one scale, over the whole screen, with whole-day events as lines across the days they
+  take. Events say what they are where there is room; tap one for the rest, or slide a finger
+  over them. Scroll down for the next week, tap a day to open it, swipe right to go back.
+  The **events** key writes it all out below smaller dials: it opens at the present, with the
+  next event on a key of its own, and has each event under its first day, with an arrow on a
+  later day that has nothing else. Press **week** again to hide Saturday and Sunday; it then
+  counts what is on them.
 - **A key for calendars** beside the knob, with a lamp that is lit while the one it names is
   showing. Tap to show or hide it. Hold it for all of them; it then takes the name of the last
   one you switched.
@@ -103,7 +104,7 @@ Lenda/
   FreeTime.swift               The gaps between events, and until when today is free
   DayTrack.swift               The arithmetic of that: distances, resting places, steps
   DayReel.swift                Lays out the days from that position, plain or large
-  WeekReel.swift               The weeks as pages: dials above, text below
+  WeekReel.swift               The weeks as pages: dials, and text below if asked
   SearchView.swift             The lens that grows into a line to write on, and what it finds
   EventIndex.swift             What search looks through: matching, order, repeats once
   Week.swift                   What a week's page shows: days, scale, spans, each event once

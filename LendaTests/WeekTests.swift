@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Lenda
 
@@ -49,6 +50,48 @@ final class WeekTests: XCTestCase {
         XCTAssertEqual(shape.day(at: CGPoint(x: 0, y: 0))?.date, at(0, 0))
         XCTAssertEqual(shape.day(at: CGPoint(x: 80, y: 0))?.date, at(1, 0))
         XCTAssertEqual(shape.day(at: CGPoint(x: 999, y: 0))?.date, at(6, 0))
+    }
+
+    func testTitlesKeepToWhatCanBeSeenOfABand() {
+        let bands = [CGRect(x: 0, y: 0, width: 40, height: 100), CGRect(x: 10, y: 30, width: 30, height: 20),
+                     CGRect(x: 0, y: 100, width: 40, height: 10), CGRect(x: 0, y: 100, width: 40, height: 10)]
+        XCTAssertEqual(DayDial.clear(bands).map(\.height), [30, 20, 0, 10])
+    }
+
+    func testTitlesBreakBetweenWords_andAreCutOffOnTheLastLine() throws {
+        func lines(_ title: String, _ most: Int, _ letters: CGFloat) -> [String] { title.lines(most, width: letters) { CGFloat($0.count) } }
+        XCTAssertEqual(lines("Lunch at Rosa's", 3, 8), ["Lunch at", "Rosa's"])
+        XCTAssertEqual(lines("Lunch at Rosa's place", 2, 8), ["Lunch at", "Rosa's place"])
+        XCTAssertEqual(lines("Lunch at Rosa's", 1, 5), ["Lunch at Rosa's"])
+        XCTAssertEqual(lines("👩‍👧👩‍👧👩‍👧 x", 3, 2), ["👩‍👧👩‍👧👩‍👧", "x"], "nowhere to divide it")
+        XCTAssertEqual(lines("  ", 3, 8), [])
+        try XCTSkipUnless(CFStringIsHyphenationAvailableForLocale(Locale.current as CFLocale))
+        let divided = lines("Planning", 5, 6)
+        XCTAssertTrue(divided[0].hasSuffix("-"))
+        XCTAssertEqual(divided.joined().replacingOccurrences(of: "-", with: ""), "Planning")
+    }
+
+    func testManyWholeDayEventsKeepSomeNames_andLittleRoom() {
+        let week = week((0..<12).map { event("Away \($0)", at(1, 0), at(2, 0), allDay: true) } + [event("Holiday", at(4, 0), at(5, 0), allDay: true)])
+        let shape = WeekShape(week: week, left: 10, track: 40, gap: 10, hasTitles: true)
+        XCTAssertEqual(shape.bars.filter { $0.bar.height > WeekShape.thin }.map(\.event.title), ["Away 0", "Away 1", "Away 10", "Holiday"])
+        XCTAssertLessThan(shape.barsHeight, 95)
+        XCTAssertEqual(WeekShape(week: week, left: 10, track: 40, gap: 10).barsHeight, 42, accuracy: 0.01)
+    }
+
+    func testLetteringIsReadableOnAnyColour() {
+        func luminance(_ c: Color.Resolved) -> Float { 0.2126 * c.linearRed + 0.7152 * c.linearGreen + 0.0722 * c.linearBlue }
+        for red in stride(from: Float(0), through: 1, by: 0.1) { for green in stride(from: Float(0), through: 1, by: 0.1) { for blue in stride(from: Float(0), through: 1, by: 0.1) {
+            let color = Color.Resolved(red: red, green: green, blue: blue)
+            let onIt = DR.lettering(on: color) == .black ? (luminance(color) + 0.05) / 0.05 : 1.05 / (luminance(color) + 0.05)
+            XCTAssertGreaterThanOrEqual(onIt, 4.5)
+        } } }
+    }
+
+    func testEveryEventOfAWeekHasItsPlace_dayByDay() {
+        let week = week([event("Trip", at(1, 0), at(3, 0), allDay: true), event("Lunch", at(1, 13), at(1, 14)), event("Early", at(0, 9), at(0, 10))])
+        let shape = WeekShape(week: week, left: 10, track: 40, gap: 10, hasTitles: true)
+        XCTAssertEqual(shape.events(height: 200).map(\.event.title), ["Early", "Trip", "Lunch"])
     }
 
     func testFreeTimeRunsBetweenNeighbours_andOnlyAhead() {

@@ -10,10 +10,13 @@ struct AgendaView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("showsWeek") private var showsWeek = false
     @AppStorage("showsWeekend") private var showsWeekend = true
+    @AppStorage("showsWeekList") private var showsWeekList = false
     /// The week made ready while the days show.
     @State private var restingWeek: Int?
     /// Follows `showsWeek` a moment later, because telling every page takes a while.
     @State private var weekIsInSight = false
+    /// Set once the days have slid out for the week.
+    @State private var daysAreOut = false
     /// Counts the times the week's list was sent back to now.
     @State private var homing = 0
     @State private var pickingDate = false
@@ -54,20 +57,23 @@ struct AgendaView: View {
             header
             // Both stay, one of them out of sight: building either takes long enough to feel.
             ZStack {
-                DayScroller(reel: reel, isShown: !showsWeek && search == nil) { DayReel(store: store, reel: reel).environmentObject(store) }    // it is hosted apart
+                // On its way out it still has something to show.
+                DayScroller(reel: reel, isShown: search == nil && !(showsWeek && daysAreOut), swiped: { showsWeek = true }) { DayReel(store: store, reel: reel).environmentObject(store) }    // it is hosted apart
                     .ignoresSafeArea(edges: .bottom)
-                    .shown(!showsWeek && search == nil)
-                if let week = showsWeek ? topWeek : restingWeek {
-                    WeekReel(store: store, week: week, showsWeekend: weekendIsOut, homing: homing, picked: picked, turn: { week in
+                    .shown(!showsWeek, from: .leading)
+                    .shown(search == nil)
+                if let week = showsWeek || daysAreOut ? topWeek : restingWeek {
+                    WeekReel(store: store, week: week, showsWeekend: weekendIsOut, showsList: showsWeekList, homing: homing, picked: picked, turn: { week in
                         reel.move(to: Double(store.mainDay(inWeek: week, showsWeekend: weekendIsOut)))
                     }, open: { day in
                         reel.move(to: Double(store.dayIndex(for: day.date)))
                         showsWeek = false
-                    })
+                    }, leave: { showsWeek = false })
                     .equatable()    // or it is worked out again for every step of a scroll
                     .environment(\.isInSight, weekIsInSight)
                     .environmentObject(store)
-                    .shown(showsWeek && search == nil)
+                    .shown(showsWeek, from: .trailing)
+                    .shown(search == nil)
                 }
                 if let search {
                     SearchResults(store: store, search: search) { date in
@@ -84,9 +90,10 @@ struct AgendaView: View {
                 if !Task.isCancelled { picked = nil }
             }
             .task(id: [showsWeek, search == nil]) {
-                try? await Task.sleep(for: .seconds(0.2))
+                try? await Task.sleep(for: .seconds(0.3))    // as long as the slide takes
                 guard !Task.isCancelled else { return }
                 weekIsInSight = showsWeek && search == nil
+                daysAreOut = showsWeek
                 if !showsWeek { homing += 1 }    // out of sight, ready for next time
             }
             .onChange(of: scenePhase) { old, _ in if old == .background { homing += 1 } }
@@ -166,10 +173,17 @@ struct AgendaView: View {
             if draft == nil, let added = store.lastAdded {
                 undo(added)
             } else {
-                CalendarKey(store: store)
-                    .menuStyle(.button)    // or the style below doesn't reach it
-                    .buttonStyle(KeyStyle())
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                Group {
+                    if showsWeek {
+                        Button { showsWeekList.toggle() } label: { BarKey(title: Text("events"), lamp: showsWeekList ? DR.accent : nil).fixedSize() }
+                            .accessibilityLabel("Events in writing")
+                            .accessibilityValue(showsWeekList ? "Shown" : "Hidden")
+                    }
+                    CalendarKey(store: store)
+                        .menuStyle(.button)    // or the style below doesn't reach it
+                }
+                .buttonStyle(KeyStyle())
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
         }
         .accessibilityHidden(draft != nil || search != nil)
@@ -253,7 +267,7 @@ struct AgendaView: View {
             .foregroundStyle(DR.ink)
         }
         .buttonStyle(CapStyle(half: .left))
-        .disabled(isOnToday && !showsWeek)    // a week's list may have been scrolled away
+        .disabled(isOnToday && !(showsWeek && showsWeekList))    // a week's list may have been scrolled away
         .accessibilityLabel("Today")
         .accessibilityValue(store.today.formatted(date: .complete, time: .omitted) + (isOnToday ? ", showing" : ""))
         .accessibilityShowsLargeContentViewer { Text("Today") }
@@ -525,8 +539,7 @@ private struct MonthTitle: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            ViewThatFits(in: .horizontal) { ForEach(Array(titles().enumerated()), id: \.offset) { Text($1) } }
-                .font(DR.type(.headline)).foregroundStyle(DR.ink)
+            ViewThatFits(in: .horizontal) { ForEach(Array(titles().enumerated()), id: \.offset) { DR.heading($1) } }
             Image(systemName: "chevron.down")
                 .font(DR.type(.caption2, .semibold))
                 .foregroundStyle(DR.inkSecondary)
@@ -584,8 +597,29 @@ private struct AddKey: View {
 
 private extension View {
     /// In place either way, but out of sight, reach and VoiceOver unless it is on.
-    func shown(_ isOn: Bool) -> some View {
-        opacity(isOn ? 1 : 0).allowsHitTesting(isOn).accessibilityHidden(!isOn)
+    func shown(_ isOn: Bool, from edge: HorizontalEdge? = nil) -> some View {
+        modifier(Shown(isOn: isOn, edge: edge))
+    }
+}
+
+private struct Shown: ViewModifier {
+    let isOn: Bool
+    /// Where it slides in from.
+    let edge: HorizontalEdge?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let away: CGFloat = isOn || reduceMotion ? 0 : edge == .leading ? -1 : edge == .trailing ? 1 : 0
+        Group {
+            if edge == nil {
+                content.opacity(isOn ? 1 : 0)    // with whatever moves along
+            } else {
+                content.animation(reduceMotion ? nil : .snappy(duration: 0.3)) { page in
+                    page.visualEffect { page, proxy in page.offset(x: away * proxy.size.width) }.opacity(isOn ? 1 : 0)
+                }
+            }
+        }
+        .allowsHitTesting(isOn).accessibilityHidden(!isOn)
     }
 }
 
