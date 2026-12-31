@@ -166,6 +166,8 @@ struct Grip: Equatable {
     var later = Later.no
     /// They are told.
     var hasGuests = false
+    /// Where it can be, with the one it is on.
+    var calendars: [EventCalendar] = []
 }
 
 struct EventCalendar: Identifiable, Equatable {
@@ -176,14 +178,24 @@ struct EventCalendar: Identifiable, Equatable {
     var isList = false
     /// It loses what is declined.
     var isOutlook = false
+    var account: String?
+}
+
+extension [EventCalendar] {
+    /// With its account, where another one is called the same.
+    func name(of calendar: EventCalendar) -> String {
+        guard let account = calendar.account, contains(where: { $0.title == calendar.title && $0.id != calendar.id }) else { return calendar.title }
+        return "\(calendar.title) · \(account)"
+    }
 }
 
 enum CalendarWriteError: LocalizedError {
-    case noCalendar, notFound
+    case noCalendar, notFound, guests
 
     var errorDescription: String? {
         switch self {
         case .noCalendar: String(localized: "That calendar can't be added to any more. Choose another one.")
+        case .guests: String(localized: "Some of its repeats have guests, so it can only go to another calendar of the same account.")
         case .notFound: String(localized: "The event has changed since. Open it in the Calendar app.")
         }
     }
@@ -212,6 +224,8 @@ protocol CalendarSource: AnyObject {
     func grip(onEvent id: String, start: Date) -> Grip?
     /// Moves that one, and all after it if asked. Returns what it is called from then on.
     func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String
+    /// Puts it on another calendar, with all its repeats. Returns what it is called from then on.
+    func put(event id: String, start: Date, on calendarID: String) throws -> String
     /// Whether reminders are among the events from now on, and their lists among the calendars. Asks
     /// for them only if told to.
     func showReminders(_ isOn: Bool, asking: Bool) async -> Bool
@@ -238,6 +252,7 @@ extension CalendarSource {
     func editor(for event: NewEvent, close: @escaping (String?) -> Void) -> UIViewController? { nil }
     func grip(onEvent id: String, start: Date) -> Grip? { nil }
     func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String { throw CalendarWriteError.notFound }
+    func put(event id: String, start: Date, on calendarID: String) throws -> String { throw CalendarWriteError.notFound }
     func usualAlerts(in calendarID: String, isAllDay: Bool) -> [Int] { [] }
     func screen(forEvent id: String, start: Date, close: @escaping (_ isAnswered: Bool) -> Void) -> UIViewController? { nil }
 }

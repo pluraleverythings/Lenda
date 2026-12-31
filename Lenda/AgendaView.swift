@@ -275,6 +275,7 @@ struct AgendaView: View {
             let date: Date? = switch store.lastChange {
             case .added(let added): added.event.slot.start
             case .moved(let move): move.slot.start
+            case .put(let put): put.event.day.start
             case .ticked(let event): event.day.start
             case nil: nil
             }
@@ -398,6 +399,7 @@ struct AgendaView: View {
         let done = switch change {
         case .added(let added): String(localized: "Added \(added.event.title)")
         case .moved(let move): String(localized: "Moved \(move.event.title)")
+        case .put(let put): put.repeats ? String(localized: "All moved to \(put.calendar.title)") : String(localized: "Moved to \(put.calendar.title)")
         case .ticked(let event): String(localized: "Done: \(event.title)")
         }
         return HStack(spacing: 12) {

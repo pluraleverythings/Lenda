@@ -52,6 +52,9 @@ beside them, with the year in the corner.
   week to another day, and let go. Slide off the dial to leave it. One that repeats, or has guests, asks first; the later ones can go
   along where the system does that without losing any. Undo puts it back at its time.
   Invitations, and what is on a calendar you can't change, stay where they are.
+- **Change its calendar** from its details: tap the calendar's name and choose another. All of a series goes along, with
+  those that were changed or taken out by themselves, and Undo puts it back. A hidden calendar comes into sight. One with
+  guests can only go to another calendar of the same account.
 - **A week on one page.** The **week** key, or a swipe to the left, puts a dial per day side by
   side on one scale, over the whole screen, with whole-day events as lines across the days they
   take. Events say what they are where there is room; tap one for the rest, or slide a finger

@@ -109,9 +109,16 @@ final class SampleCalendarSource: CalendarSource {
     private var moves: [String: Slot] = [:]
     private func key(_ id: String, _ start: Date) -> String { "\(id)#\(start)" }
     private func moved(_ event: SourceEvent) -> SourceEvent {
-        guard let slot = moves[key(event.id, event.start)] else { return event }
+        guard let slot = moves[key(event.id, event.start)] ?? homes[event.id].map({ _ in Slot(start: event.start, end: event.end) }) else { return event }
+        let home = homes[event.id]
         return SourceEvent(id: event.id, title: event.title, start: slot.start, end: slot.end, isAllDay: event.isAllDay, location: event.location,
-                           calendarID: event.calendarID, calendarName: event.calendarName, cgColor: event.cgColor, isReadOnly: event.isReadOnly)
+                           calendarID: home?.id ?? event.calendarID, calendarName: home?.title ?? event.calendarName, cgColor: home?.cgColor ?? event.cgColor, isReadOnly: event.isReadOnly)
+    }
+
+    private var homes: [String: EventCalendar] = [:]
+    func put(event id: String, start: Date, on calendarID: String) throws -> String {
+        homes[id] = writableCalendars.first { $0.id == calendarID }
+        return id
     }
 
     func copy(ofEvent id: String, start: Date) -> NewEvent? {
@@ -121,7 +128,7 @@ final class SampleCalendarSource: CalendarSource {
         }
     }
 
-    func grip(onEvent id: String, start: Date) -> Grip? { Grip(repeats: id == "standup", later: id == "standup" ? .atOtherHours : .no, hasGuests: id.hasPrefix("Design review")) }
+    func grip(onEvent id: String, start: Date) -> Grip? { Grip(repeats: id == "standup", later: id == "standup" ? .atOtherHours : .no, hasGuests: id.hasPrefix("Design review"), calendars: writableCalendars) }
 
     /// Always just the one.
     func move(event id: String, start: Date, to slot: Slot, andLater: Bool) throws -> String {

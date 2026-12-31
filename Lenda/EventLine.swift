@@ -233,10 +233,10 @@ struct EventDetail: ViewModifier {
         event = nil
     }
 
-    private func openKey(_ event: DayEvent, _ open: @escaping () -> Void) -> some View {
+    private func openKey(_ event: DayEvent, canChange: Bool, _ open: @escaping () -> Void) -> some View {
         Button(action: open) {
             HStack {
-                Text(store.canChange(event) ? "Edit" : event.answer != nil ? "Details and reply" : "Details")
+                Text(canChange ? "Edit" : event.answer != nil ? "Details and reply" : "Details")
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").imageScale(.small)
             }
@@ -278,6 +278,7 @@ struct EventDetail: ViewModifier {
 
     private func detail(_ event: DayEvent) -> some View {
         let open = { leave { store.open(event) } }
+        let grip = event.reminder == nil && event.ink == nil ? store.hold(on: event) : nil
         // Scrolls when there is more than the space beside the event can show.
         return ScrollView {
             VStack(alignment: .leading, spacing: 8) {
@@ -289,7 +290,12 @@ struct EventDetail: ViewModifier {
                 if let link = event.link, let site = DayEvent.site(link) {
                     Link("Open \(site)", destination: link).foregroundStyle(DR.accentInk).multilineTextAlignment(.leading)
                 }
-                if let calendar = event.calendarName {
+                if let grip, !isWriting, grip.calendars.count > 1, let calendar = grip.calendars.first(where: { $0.id == event.calendarID }) {
+                    CalendarMenu(calendars: grip.calendars, choice: Binding { calendar } set: { new in
+                        if let new, new != calendar { leave { store.put(event, on: new, repeats: grip.repeats) } }
+                    }, notes: [grip.repeats ? String(localized: "Moves all its repeats") : nil, grip.hasGuests ? String(localized: "Its guests may be told") : nil].compactMap { $0 })
+                    .padding(.vertical, -10)    // as close as the other lines
+                } else if let calendar = event.calendarName {
                     HStack(spacing: 6) {
                         Circle().fill(event.color).frame(width: 8, height: 8)
                         Text(calendar)
@@ -302,7 +308,7 @@ struct EventDetail: ViewModifier {
                 } else if event.reminder != nil {
                     if !isWriting { key("Mark as done") { store.tick(event) }.padding(.top, 4).padding(.bottom, -10) }
                 } else {
-                    openKey(event, open)
+                    openKey(event, canChange: grip != nil, open)
                         .accessibilityHint("Opens the whole event")
                         .padding(.top, 4).padding(.bottom, isWriting ? -10 : 0)
                     if !isWriting {

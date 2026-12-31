@@ -371,6 +371,34 @@ final class CalendarStoreTests: XCTestCase {
         XCTAssertNil(store.lastChange)
     }
 
+    func test_anotherCalendar_takesAllOfASeries_andUndoPutsItBack() async throws {
+        let source = FakeCalendarSource(), work = EventCalendar(id: "work", title: "Work", cgColor: nil)
+        source.writableCalendars.append(work)
+        let store = makeStore(source)
+        source.events = [10, 11].map { .make(id: "a", start: TestDate.date(day: $0, hour: 10), end: TestDate.date(day: $0, hour: 11), calendar: "home") }
+        await store.becameActive()
+        store.toggle(work)
+        let event = store.days(inWeek: 0)[0].events[0]
+        func calendars() -> [String?] { store.days(inWeek: 0)[0...1].flatMap(\.events).map(\.calendarID) }
+        store.put(event, on: work, repeats: true)
+        XCTAssertEqual(calendars(), ["work", "work"], "in sight, though that calendar was hidden")
+        try store.undo()    // though it is called something else since
+        XCTAssertEqual(calendars(), ["home", "home"])
+        XCTAssertEqual(store.hiddenCalendars, ["work"])
+        XCTAssertNil(store.lastChange)
+        source.writeError = CalendarWriteError.noCalendar
+        store.put(store.days(inWeek: 0)[0].events[0], on: work, repeats: true)
+        XCTAssertNotNil(store.problem)
+        XCTAssertNil(store.lastChange)
+        XCTAssertEqual(store.hiddenCalendars, ["work"])
+        XCTAssertEqual(calendars(), ["home", "home"])
+    }
+
+    func test_calendarsOfTheSameName_areToldApartByTheirAccount() {
+        let calendars = [("a", "Calendar", "iCloud"), ("b", "Calendar", "Outlook"), ("c", "Home", "iCloud")].map { EventCalendar(id: $0, title: $1, cgColor: nil, account: $2) }
+        XCTAssertEqual(calendars.map(calendars.name), ["Calendar · iCloud", "Calendar · Outlook", "Home"])
+    }
+
     func test_movingARepeatOrGuests_asksFirst_andAFailureSaysSo() async throws {
         let source = FakeCalendarSource()
         let store = makeStore(source)

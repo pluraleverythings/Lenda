@@ -18,6 +18,8 @@ the language Lancetta is shown in, English or Italian. The first time, your iPho
 Siri asks to turn on Lancetta's shortcuts. Your iPhone has to be
 unlocked, and Siri set to English or Italian, the same as your iPhone.
 
-**An event went to the wrong calendar.** Tap the event, open it, choose Edit (Modifica) and change its calendar.
+**An event went to the wrong calendar.** Tap the event, tap the name of its calendar and choose another. If it repeats, all of it moves. If the name
+can't be tapped, the event belongs to someone else, its calendar can only be read, or there is
+no other calendar it can go to: one with guests stays in its account.
 
 Contact: d.corapi@me.com

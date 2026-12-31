@@ -17,7 +17,7 @@ final class CalendarStore: ObservableObject {
     @Published private(set) var lastError: String?
     /// What was done last, for as long as it can be undone.
     @Published private(set) var lastChange: Change?
-    enum Change: Equatable { case added(SavedEvent), moved(Move), ticked(DayEvent) }
+    enum Change: Equatable { case added(SavedEvent), moved(Move), put(Put), ticked(DayEvent) }
     var lastAdded: SavedEvent? { if case .added(let saved) = lastChange { saved } else { nil } }
     /// An event dropped on another time, while it is asked what that is to do.
     @Published var asking: Move?
@@ -189,7 +189,7 @@ final class CalendarStore: ObservableObject {
         calendar.map { source.usualAlerts(in: $0.id, isAllDay: isAllDay) } ?? []
     }
 
-    /// The hidden calendar that the last event added made visible.
+    /// The hidden calendar that the last event added, or put on it, made visible.
     private var broughtOut: String?
 
     func add(_ event: NewEvent) throws {
@@ -203,9 +203,12 @@ final class CalendarStore: ObservableObject {
         switch lastChange {
         case .added(let saved):
             try source.remove(saved)
-            if let broughtOut { hiddenCalendars.insert(broughtOut) }
+            hideAgain()
         case .moved(let move):
             _ = try source.move(event: move.id, start: move.slot.start, to: Slot(start: move.event.start, end: move.event.end), andLater: move.andLater)
+        case .put(let put):
+            _ = try source.put(event: put.id, start: put.event.start, on: put.event.calendarID ?? "")
+            hideAgain()
         case .ticked(let event):
             try source.untick(reminder: event.sourceID)
         case nil: return
@@ -213,6 +216,8 @@ final class CalendarStore: ObservableObject {
         lastChange = nil
         invalidate()
     }
+
+    private func hideAgain() { if let broughtOut { hiddenCalendars.insert(broughtOut) } }
 
     func forgetChange() { if lastChange != nil { lastChange = nil } }
 
@@ -278,8 +283,8 @@ final class CalendarStore: ObservableObject {
         event.coversDay || event.startsEarlier || isWriting ? nil : source.grip(onEvent: event.sourceID, start: event.start)
     }
 
-    /// Or else it can only be read, and answered if it is an invitation.
-    func canChange(_ event: DayEvent) -> Bool { source.grip(onEvent: event.sourceID, start: event.start) != nil }
+    /// What can be done with it, whenever it is. Nil if it can only be read, and answered if it is an invitation.
+    func hold(on event: DayEvent) -> Grip? { source.grip(onEvent: event.sourceID, start: event.start) }
 
     /// At once, unless others would move or be told.
     func drop(_ event: DayEvent, at slot: Slot, _ grip: Grip) {
@@ -294,6 +299,26 @@ final class CalendarStore: ObservableObject {
             move.andLater = andLater
             move.id = try source.move(event: move.id, start: move.event.start, to: move.slot, andLater: andLater)
             lastChange = .moved(move)
+        } catch {
+            problem = error.localizedDescription
+        }
+        invalidate()
+    }
+
+    struct Put: Equatable {
+        let event: DayEvent
+        let calendar: EventCalendar
+        /// All of a series went along.
+        let repeats: Bool
+        /// What it is called there.
+        let id: String
+    }
+
+    func put(_ event: DayEvent, on calendar: EventCalendar, repeats: Bool) {
+        guard calendar.id != event.calendarID else { return }
+        do {
+            lastChange = .put(Put(event: event, calendar: calendar, repeats: repeats, id: try source.put(event: event.sourceID, start: event.start, on: calendar.id)))
+            broughtOut = hiddenCalendars.remove(calendar.id)    // or it would seem to be gone
         } catch {
             problem = error.localizedDescription
         }

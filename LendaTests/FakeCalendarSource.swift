@@ -70,6 +70,14 @@ final class FakeCalendarSource: CalendarSource {
         return new.id
     }
 
+    func put(event id: String, start: Date, on calendarID: String) throws -> String {
+        if let writeError { throw writeError }
+        guard let old = events.first(where: { $0.id == id && $0.start == start }) else { throw CalendarWriteError.notFound }
+        // All of a series, which is called something else there.
+        events = events.map { $0.id == id ? .make(id: id + "'", title: old.title, start: $0.start, end: $0.end, calendar: calendarID) : $0 }
+        return id + "'"
+    }
+
     private(set) var opened: (id: String, start: Date)?
     /// As the screen does, saying whether an answer was given.
     private(set) var closeOpened: (Bool) -> Void = { _ in }

@@ -174,11 +174,14 @@ extension Repeats {
 struct CalendarMenu: View {
     let calendars: [EventCalendar]
     @Binding var choice: EventCalendar?
+    /// What to know before choosing.
+    var notes: [String] = []
 
     var body: some View {
         Menu {
+            ForEach(notes, id: \.self) { Text($0) }
             Picker("Calendar", selection: Binding(get: { choice?.id }, set: { id in choice = calendars.first { $0.id == id } })) {
-                ForEach(calendars) { Text($0.title).tag(Optional($0.id)) }
+                ForEach(calendars) { Text(calendars.name(of: $0)).tag(Optional($0.id)) }
             }
         } label: {
             HStack(spacing: 7) {

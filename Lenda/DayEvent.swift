@@ -15,6 +15,7 @@ struct DayEvent: Identifiable, Equatable {
     let location: String?
     /// The link in the location, such as a video call.
     let link: URL?
+    private(set) var calendarID: String?
     private(set) var calendarName: String?
     /// Set on an invitation.
     var answer: Answer?
@@ -53,6 +54,7 @@ struct DayEvent: Identifiable, Equatable {
             isAllDay: source.isAllDay,
             location: shortened(source.location),
             link: link,
+            calendarID: source.calendarID,
             calendarName: source.calendarName,
             answer: source.answer,
             reminder: source.reminder,
@@ -165,7 +167,7 @@ extension DayEvent {
         sourceID = "overdue"
         title = String(localized: "\(overdue.count) overdue")
         color = DR.inkSecondary
-        calendarName = nil
+        (calendarID, calendarName) = (nil, nil)
         bundled = overdue.sorted { ($0.reminder?.overdue ?? $0.start) < ($1.reminder?.overdue ?? $1.start) }
     }
 }

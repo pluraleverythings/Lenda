@@ -151,13 +151,14 @@ final class EventKitCalendarSource: CalendarSource {
         }
     }
 
-    var writableCalendars: [EventCalendar] {
+    var writableCalendars: [EventCalendar] { writable().map(EventCalendar.init) }
+
+    private func writable() -> [EKCalendar] {
         let standard = store.defaultCalendarForNewEvents?.calendarIdentifier
         return store.calendars(for: .event).filter(\.allowsContentModifications)
             .sorted {
                 ($0.calendarIdentifier == standard ? 0 : 1, $0.title) < ($1.calendarIdentifier == standard ? 0 : 1, $1.title)
             }
-            .map(EventCalendar.init)
     }
 
     /// An event that is never saved has those the user chose in Settings, for its account.
@@ -226,7 +227,9 @@ final class EventKitCalendarSource: CalendarSource {
     func grip(onEvent id: String, start: Date) -> Grip? {
         guard let event = find(id, start), Self.canChange(event) else { return nil }
         return Grip(repeats: event.hasRecurrenceRules || event.isDetached, later: Self.later(isDetached: event.isDetached, rules: event.recurrenceRules ?? [], isHere: event.timeZone.map { $0.secondsFromGMT(for: start) == TimeZone.current.secondsFromGMT(for: start) } ?? true),
-                    hasGuests: event.hasAttendees)
+                    hasGuests: event.hasAttendees,
+                    // Guests were invited from an account, and can't be taken along to another.
+                    calendars: writable().filter { !event.hasAttendees || $0.source?.sourceIdentifier == event.calendar?.source?.sourceIdentifier }.map(EventCalendar.init))
     }
 
     /// As tried out on iOS 26: moved past the date it ends on, a series loses its last ones for good.
@@ -249,6 +252,29 @@ final class EventKitCalendarSource: CalendarSource {
             throw error
         }
         return Self.id(of: event)
+    }
+
+    /// As tried out on iOS 26: whichever one of a series is saved, and with either span, all of it goes
+    /// along, those that were changed or taken out by themselves too.
+    func put(event id: String, start: Date, on calendarID: String) throws -> String {
+        guard let event = find(id, start) else { throw CalendarWriteError.notFound }
+        guard let calendar = store.calendar(withIdentifier: calendarID), calendar.allowsContentModifications else { throw CalendarWriteError.noCalendar }
+        if calendar.source?.sourceIdentifier != event.calendar?.source?.sourceIdentifier, hasGuests(event) { throw CalendarWriteError.guests }
+        event.calendar = calendar
+        do { try store.save(event, span: .thisEvent, commit: true) } catch {
+            event.reset()    // or it would still look moved
+            throw error
+        }
+        return Self.id(of: event)
+    }
+
+    /// They may be invited to only one of a series.
+    // ponytail: looks two years either way, as far as one query goes. Past that, guests go unnoticed.
+    private func hasGuests(_ event: EKEvent) -> Bool {
+        guard !event.hasAttendees, event.hasRecurrenceRules || event.isDetached, let calendar = event.calendar else { return event.hasAttendees }
+        let years = 2.0 * 365 * 86_400, series = SourceEvent.series(of: Self.id(of: event))
+        return store.events(matching: store.predicateForEvents(withStart: event.startDate - years, end: event.startDate + years, calendars: [calendar]))
+            .contains { $0.hasAttendees && SourceEvent.series(of: Self.id(of: $0)) == series }
     }
 
     func screen(forEvent id: String, start: Date, close: @escaping (_ isAnswered: Bool) -> Void) -> UIViewController? {
@@ -303,6 +329,6 @@ private extension EKRecurrenceRule {
 private extension EventCalendar {
     init(_ calendar: EKCalendar) {
         self.init(id: calendar.calendarIdentifier, title: calendar.title, cgColor: calendar.cgColor, isList: calendar.allowedEntityTypes == .reminder,
-                  isOutlook: calendar.source?.sourceType == .exchange && calendar.allowedEntityTypes.contains(.event))
+                  isOutlook: calendar.source?.sourceType == .exchange && calendar.allowedEntityTypes.contains(.event), account: calendar.source?.title)
     }
 }

@@ -321,6 +321,16 @@
         }
       }
     },
+    "All moved to %@" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti spostati in %@"
+          }
+        }
+      }
+    },
     "Allow the microphone for Lancetta in Settings to speak events." : {
       "localizations" : {
         "it" : {
@@ -871,6 +881,16 @@
         }
       }
     },
+    "Its guests may be told" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gli invitati potrebbero essere avvisati"
+          }
+        }
+      }
+    },
     "Jump to date" : {
       "localizations" : {
         "it" : {
@@ -1107,6 +1127,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spostato: %@"
+          }
+        }
+      }
+    },
+    "Moved to %@" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spostato in %@"
+          }
+        }
+      }
+    },
+    "Moves all its repeats" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sposta tutte le ripetizioni"
           }
         }
       }
@@ -1727,6 +1767,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cielo"
+          }
+        }
+      }
+    },
+    "Some of its repeats have guests, so it can only go to another calendar of the same account." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alcune ripetizioni hanno invitati, quindi può andare solo in un altro calendario dello stesso account."
           }
         }
       }
