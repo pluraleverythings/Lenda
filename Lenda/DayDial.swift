@@ -62,16 +62,20 @@ struct DayDial: View, Equatable {
             for (event, band) in bands {
                 let isOver = event.isOver(at: now)
                 // A light edge sets bands off from the scale and from each other.
-                dial.fill(Path(band.insetBy(dx: -CGFloat(size), dy: -CGFloat(size))), with: .color(DR.key))
-                dial.fill(Path(band), with: .color(event.color.opacity(isOver ? 0.5 : 1)))
+                if !event.isDeclined { dial.fill(Path(band.insetBy(dx: -CGFloat(size), dy: -CGFloat(size))), with: .color(DR.key)) }
+                dial.fill(band, as: event, isOver: isOver)
             }
 
             if let titleSize {
                 let ground = DR.key.resolve(in: context.environment)
-                for ((event, _), room) in zip(bands, Self.clear(bands.map(\.band))) {
-                    let color = event.color.resolve(in: context.environment)
-                    let ink = DR.lettering(on: event.isOver(at: now) ? color.halfway(to: ground) : color)
-                    dial.write(event.title, titleSize, in: room, margin: room.width < 40 ? 3 : 4, ink)
+                let solid = bands.filter { !$0.event.isDeclined }
+                // Declined, one is only named where nothing else is.
+                let declined = bands.filter { one in one.event.isDeclined && !bands.contains { $0.event.id != one.event.id && $0.band.intersects(one.band) } }
+                for (event, room) in Array(zip(solid.map(\.event), Self.clear(solid.map(\.band)))) + declined.map({ ($0.event, $0.band) }) {
+                    let color = event.color.resolve(in: context.environment), isOver = event.isOver(at: now)
+                    let ink = event.isDeclined || (event.isUnsure && isOver) ? DR.inkSecondary : event.isUnsure ? DR.ink
+                        : DR.lettering(on: isOver ? color.halfway(to: ground) : color)
+                    dial.write(event.title, titleSize, in: room, margin: room.width < 40 ? 3 : 4, ink, isCrossedOut: event.isDeclined)
                 }
             }
 
@@ -134,8 +138,8 @@ extension DayDial {
 extension GraphicsContext {
     /// Over as many whole lines as there is room for, or not at all. The margin on the left is
     /// always there, to line up with what is above. The others give way to the words.
-    func write(_ title: String, _ size: CGFloat, in room: CGRect, margin: CGFloat = 0, _ ink: Color) {
-        func text(_ words: String) -> ResolvedText { resolve(Text(words).font(DR.small(size)).kerning(-0.1).foregroundStyle(ink)) }
+    func write(_ title: String, _ size: CGFloat, in room: CGRect, margin: CGFloat = 0, _ ink: Color, isCrossedOut: Bool = false) {
+        func text(_ words: String) -> ResolvedText { resolve(Text(words).font(DR.small(size)).kerning(-0.1).strikethrough(isCrossedOut).foregroundStyle(ink)) }
         func measure(_ words: String) -> CGSize { text(words).measure(in: CGSize(width: 10_000, height: 10_000)) }
         let line = measure("x").height, width = room.width - margin - min(margin, 1.5)
         // The letters themselves are lower than their line.

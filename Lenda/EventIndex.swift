@@ -52,7 +52,9 @@ struct EventIndex: Sendable {
             if Task.isCancelled { return Hits() }
             guard words.allSatisfy({ entry.text.contains($0) }) else { continue }
             guard let first = entry.times.first, let last = entry.times.last else { continue }
-            let event = entry.times.first { $0.end > now } ?? last
+            let coming = entry.times.filter { $0.end > now }
+            // One of a series that was declined says nothing of the others.
+            let event = coming.first { $0.answer != .declined } ?? coming.first ?? last
             // A time that was changed reads differently, but is still one of the series.
             if let other = found[entry.series] {
                 found[entry.series] = Hit(id: entry.series, event: Self.nearer(event, other.event, to: now), repeats: true)

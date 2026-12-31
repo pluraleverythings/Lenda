@@ -45,6 +45,13 @@ final class CalendarStore: ObservableObject {
             settings.set(hiddenCalendars.sorted(), forKey: "hiddenCalendars")
         }
     }
+    /// What was declined is left out, unless asked for.
+    @Published var showsDeclined: Bool {
+        didSet {
+            settings.set(showsDeclined, forKey: "showsDeclined")
+            weeks.removeAll()
+        }
+    }
     /// The one shown or hidden last, kept at hand to do so again.
     @Published private(set) var quickCalendar: String? {
         didSet { settings.set(quickCalendar, forKey: "quickCalendar") }
@@ -79,6 +86,7 @@ final class CalendarStore: ObservableObject {
         self.source = source
         self.settings = settings
         hiddenCalendars = Set(settings.stringArray(forKey: "hiddenCalendars") ?? [])
+        showsDeclined = settings.bool(forKey: "showsDeclined")
         quickCalendar = settings.string(forKey: "quickCalendar")
         self.calendar = calendar
         self.now = now
@@ -292,9 +300,10 @@ final class CalendarStore: ObservableObject {
 
     func closeOpened() { opened = nil }
 
-    func screen(for event: DayEvent, close: @escaping () -> Void) -> UIViewController? {
+    /// - Parameter reply: The answer that will be given on it, if that is known.
+    func screen(for event: DayEvent, giving reply: Answer? = nil, close: @escaping () -> Void) -> UIViewController? {
         source.screen(forEvent: event.sourceID, start: event.start) { [weak self] isAnswered in
-            if isAnswered { self?.took(answerTo: event) }
+            if isAnswered { self?.took(reply, to: event) }
             close()
         }
     }
@@ -343,14 +352,14 @@ final class CalendarStore: ObservableObject {
 
     /// All there is to search, from a year back to two years ahead. Nil when called off.
     func readIndex() async -> EventIndex? {
-        await Self.readIndex(of: source, from: today, calendar: calendar, without: hiddenCalendars)
+        await Self.readIndex(of: source, from: today, calendar: calendar, without: hiddenCalendars, showsDeclined: showsDeclined)
     }
 
     /// Off the main thread, and a few weeks at a time, so that a day that has to be read
     /// meanwhile doesn't wait for all of it.
     nonisolated private static func readIndex(of source: CalendarSource, from today: Date, calendar: Calendar,
-                                              without hidden: Set<String>) async -> EventIndex? {
-        await read(-12..<24, of: source, from: today, calendar: calendar).map { EventIndex($0.filter { !hidden.contains($0.calendarID ?? "") }) }
+                                              without hidden: Set<String>, showsDeclined: Bool) async -> EventIndex? {
+        await read(-12..<24, of: source, from: today, calendar: calendar).map { EventIndex($0.filter { !hidden.contains($0.calendarID ?? "") && (showsDeclined || $0.answer != .declined) }) }
     }
 
     nonisolated private static func read(_ months: Range<Int>, of source: CalendarSource, from today: Date, calendar: Calendar) async -> [SourceEvent]? {
@@ -373,17 +382,29 @@ final class CalendarStore: ObservableObject {
     func readInvitations() async {
         guard access == .granted, let events = await Self.read(0..<12, of: source, from: today, calendar: calendar) else { return }
         var series = Set<String>()
-        let found = events.filter { $0.askedBy != nil && $0.end > now() }.sorted { $0.start < $1.start }.filter { series.insert($0.series).inserted }
+        let found = events.filter { $0.answer?.isWaiting == true && $0.end > now() }.sorted { $0.start < $1.start }.filter { series.insert($0.series).inserted }
         if found != asked { asked = found }
+        let known = answered.map { said($0, in: events) ?? $0 }
+        if known != answered { answered = known }
     }
 
-    /// Every answer given since the list of invitations was opened, the same event again when it was changed.
+    /// Those answered since the list of invitations was opened, as they are now.
     @Published private(set) var answered: [DayEvent] = []
     func forgetAnswers() { answered = [] }
 
-    private func took(answerTo event: DayEvent) {
-        answered.append(event)
+    /// The calendar can take a moment to know of it.
+    private func took(_ reply: Answer?, to event: DayEvent) {
+        var new = said(event, in: source.events(from: event.start, to: event.start + 1)) ?? event
+        if reply != nil || new.answer?.isWaiting == true { new.answer = reply }
+        answered.removeAll { $0.id == event.id }
+        answered.append(new)
         asked.removeAll { $0.id == event.sourceID }    // at once, until they are read again
+    }
+
+    /// The same one with its answer. An answer to only one of a series gives that another identifier.
+    private func said(_ event: DayEvent, in events: [SourceEvent]) -> DayEvent? {
+        let same = events.filter { $0.start == event.start && $0.series == SourceEvent.series(of: event.sourceID) }
+        return (same.first { $0.id == event.sourceID } ?? same.first).flatMap(onItsDay).flatMap { $0.answer?.isWaiting == true ? nil : $0 }
     }
 
     private func onItsDay(_ event: SourceEvent) -> DayEvent? {
@@ -419,7 +440,7 @@ final class CalendarStore: ObservableObject {
         let all = blocks[first] ?? source.events(from: weekStart(at: first) - 1, to: weekStart(at: first + size)).withoutMirrored
         blocks[first] = all
         // After leaving out copies, or hiding a calendar would bring out the "Busy" ones of it.
-        let events = all.filter { !hiddenCalendars.contains($0.calendarID ?? "") }
+        let events = all.filter { !hiddenCalendars.contains($0.calendarID ?? "") && (showsDeclined || $0.answer != .declined) }
         for week in first..<first + size {
             let start = weekStart(at: week)
             let bounds = (0...7).map { startOfDay(calendar.date(byAdding: .day, value: $0, to: start) ?? start) }

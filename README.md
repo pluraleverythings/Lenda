@@ -74,15 +74,17 @@ beside them, with the year in the corner.
 - **Nothing is hidden.** There is never a "+3 more"; a day too long for the screen scrolls.
   Whole-day events sit side by side, and the day in focus drops its second lines when that
   makes it fit.
-- **Always current.** Calendar changes appear by themselves. Cancelled events and
-  invitations you declined are left out. So are the "Free", "Busy" and "Tentative" copies
+- **Always current.** Calendar changes appear by themselves. Cancelled events are left out, and so are
+  invitations you declined, unless Settings says to show them. So are the "Free", "Busy" and "Tentative" copies
   from a calendar that is shared as availability only, also those of what you declined. A
   "Busy" stays if it is the only sign that you're taken.
 - **Tap an event** for its details, and tap those for all of it on the system's own screen. One you can change opens
   ready to edit, on a page tinted with your colour scheme. One you can only read, or answer, is on a grey page with
   its keys in one row at the bottom. Tap **today's date** when it is on top for the words Siri says about it.
 - **Open invitations.** An envelope beside the knob counts those in the coming year that you haven't answered, and
-  opens a list of them, each with the system's own keys to accept, decline or say maybe. In the lists of their days they carry an envelope too.
+  opens a list of them, each with keys to accept, decline or say maybe. In the lists of their days they carry an envelope too.
+- **How sure it is shows.** What you accepted, or made yourself, is in full colour. A maybe is hatched, with a question mark.
+  What you haven't answered is only an outline. What you declined, if shown, is grey and crossed out, and takes no time.
 - **Reminders on their days**, once switched on in Settings. Those with a date stand among the events with a circle, and with an hour
   also on the dial; what is overdue waits on today, as one
   entry when that is more than three. They take no time, so a day can still be free. Tap one to mark it as done, and
@@ -132,6 +134,7 @@ Lenda/
   SearchView.swift             The lens that grows into a line to write on, and what it finds
   EventIndex.swift             What search looks through: matching, order, repeats once
   Week.swift                   What a week's page shows: days, scale, spans, each event once
+  EventMark.swift              How an event is coloured in: accepted, maybe, not answered, declined
   Invitations.swift            What still waits for an answer
   EventScreen.swift            The system's screen for one event, in a sheet
   EventComposer.swift          The panel for a new event

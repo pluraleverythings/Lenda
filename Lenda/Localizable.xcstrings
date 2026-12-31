@@ -221,6 +221,16 @@
         }
       }
     },
+    "Accept" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accetta"
+          }
+        }
+      }
+    },
     "Add" : {
       "localizations" : {
         "it" : {
@@ -517,6 +527,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vista giorno"
+          }
+        }
+      }
+    },
+    "Decline" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rifiuta"
           }
         }
       }
@@ -927,6 +947,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lo segna come completato"
+          }
+        }
+      }
+    },
+    "Maybe" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forse"
           }
         }
       }
@@ -1481,6 +1511,16 @@
         }
       }
     },
+    "Show declined events" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra gli eventi rifiutati"
+          }
+        }
+      }
+    },
     "Shown" : {
       "localizations" : {
         "it" : {
@@ -1927,6 +1967,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quadrante dell’anno"
+          }
+        }
+      }
+    },
+    "You declined" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hai rifiutato"
+          }
+        }
+      }
+    },
+    "You said maybe" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hai risposto forse"
           }
         }
       }

@@ -7,6 +7,7 @@ struct InvitationsSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var opened: DayEvent?
+    @StateObject private var replier = Replier()
 
     var body: some View {
         ScrollView {
@@ -15,15 +16,14 @@ struct InvitationsSheet: View {
                     Text("Invitations").font(DR.type(.title3, .bold)).foregroundStyle(DR.ink)
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Button("Done") { dismiss() }
+                    Button("Done") { dismiss() }.disabled(replier.sending != nil)
                         .font(DR.type(.body, .medium)).foregroundStyle(DR.accentInk)
                         .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                 }
                 .padding(.bottom, 8)
-                // Lazily, because each has a screen of its own.
                 LazyVStack(spacing: 0) {
                     ForEach(listed) { event in
-                        Invitation(store: store, event: event, isOpen: isOpen(event)) { opened = event }
+                        Invitation(store: store, replier: replier, event: event) { if replier.sending == nil { opened = event } }
                     }
                 }
                 if store.invitations.isEmpty {
@@ -34,42 +34,45 @@ struct InvitationsSheet: View {
             .padding(.vertical, 12)
         }
         .buttonStyle(.plain)
+        // It loads only when it is on the page.
+        .background {
+            if let screen = replier.screen {
+                Hosted(controller: screen).id(ObjectIdentifier(screen)).frame(width: 1, height: 1).opacity(0.011).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .interactiveDismissDisabled(replier.sending != nil)    // or the answer would be lost
         .presentationDetents([.medium, .large])
         .presentationBackground(DR.surface)
         .onAppear { store.forgetAnswers() }
-        .sensoryFeedback(.success, trigger: store.answered.count) { $1 > $0 }
+        .sensoryFeedback(.success, trigger: store.answered) { !$1.isEmpty }
         .sheet(item: $opened) { event in EventSheet(store: store, event: event) { opened = nil } }
     }
-
-    private func isOpen(_ event: DayEvent) -> Bool { store.invitations.contains { $0.id == event.id } }
 
     /// Always in the same order, or a second tap would answer another.
     private var listed: [DayEvent] {
         var ids = Set<String>()
-        return (store.invitations + store.answered).filter { ids.insert($0.id).inserted }.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+        return (store.answered + store.invitations).filter { ids.insert($0.id).inserted }.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
     }
 }
 
 private struct Invitation: View {
     let store: CalendarStore
+    let replier: Replier
     let event: DayEvent
-    /// Not answered yet.
-    let isOpen: Bool
     let open: () -> Void
 
     var body: some View {
-        let status = isOpen ? event.invitation : String(localized: "Answered")
+        let isOpen = event.answer?.isWaiting == true, status = isOpen ? event.invitation : String(localized: "Answered")
         VStack(spacing: 0) {
             Button(action: open) { line(status) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel([event.title, event.spanWithDay, status, event.location, event.calendarName].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityHint(isOpen ? "Opens it to answer" : "Opens it")
                 .accessibilityAddTraits(.isButton)
-            // New ones after every answer, to show what was said.
-            Replies(store: store, event: event).id(store.answered.count { $0.id == event.id })
+            ReplyKeys(replier: replier, event: event) { replier.give($0, to: event, in: store, else: open) }
         }
         .padding(.leading, 12)
-        .overlay(alignment: .leading) { event.color.frame(width: 4) }
+        .overlay(alignment: .leading) { event.bar().frame(width: 4) }
         .padding(.vertical, 10)
         .overlay(alignment: .top) { DR.rule.frame(height: DR.hairline) }
     }
@@ -87,18 +90,6 @@ private struct Invitation: View {
         }
         .multilineTextAlignment(.leading)
         .contentShape(Rectangle())
-    }
-}
-
-private struct Replies: View {
-    let store: CalendarStore
-    let event: DayEvent
-
-    @State private var screen: EventScreen?
-
-    var body: some View {
-        Group { if let screen { ReplyKeys(screen: screen, title: event.title) } else { Color.clear.frame(height: 0) } }
-            .onAppear { if screen == nil { screen = store.screen(for: event) {} as? EventScreen } }
     }
 }
 

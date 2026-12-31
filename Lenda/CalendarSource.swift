@@ -15,10 +15,10 @@ struct SourceEvent: Equatable {
     let cgColor: CGColor?
     /// In a calendar the user can't change, such as a subscription.
     let isReadOnly: Bool
-    /// Cancelled, or an invitation that was declined.
+    /// Cancelled.
     var isOff = false
-    /// Set on an invitation that waits for an answer: who sent it, or nothing if that isn't known.
-    var askedBy: String?
+    /// Set on an invitation.
+    var answer: Answer?
     /// Set on something to do, which takes no time.
     var reminder: Reminder?
 
@@ -26,6 +26,15 @@ struct SourceEvent: Equatable {
     /// identifier of one that was changed by itself.
     var series: String { Self.series(of: id) }
     static func series(of id: String) -> String { id.components(separatedBy: "/RID=")[0] }
+}
+
+/// What was said to an invitation.
+enum Answer: Equatable {
+    /// Nothing yet, to whoever sent it, if that is known.
+    case waiting(from: String?)
+    case accepted, maybe, declined
+
+    var isWaiting: Bool { if case .waiting = self { true } else { false } }
 }
 
 struct Reminder: Equatable {
@@ -57,7 +66,7 @@ extension SourceEvent {
 extension [SourceEvent] {
     /// Drops what is off, and what mirrored calendars add nothing with: free time, a maybe
     /// without a name, and copies of events with a real title. Those that are off count here,
-    /// or declining one would bring out its copy. Any other "Busy" stays; it's all we know.
+    /// or cancelling one would bring out its copy. Any other "Busy" stays; it's all we know.
     var withoutMirrored: [SourceEvent] {
         let named = Set(filter { $0.status == nil }.map { [$0.start, $0.end] })
         return filter {

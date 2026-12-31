@@ -403,14 +403,14 @@ final class CalendarStoreTests: XCTestCase {
     func test_invitations_areThoseAhead_onceEach_withoutHiddenCalendars() async {
         let source = FakeCalendarSource()
         let store = makeStore(source)
-        func ask(_ title: String, day: Int, id: String = UUID().uuidString, calendar: String = "home", by name: String? = "Ana") -> SourceEvent {
+        func ask(_ title: String, day: Int, id: String = UUID().uuidString, calendar: String = "home", _ answer: Answer? = .waiting(from: "Ana")) -> SourceEvent {
             var event = SourceEvent.make(id: id, title: title, start: TestDate.date(day: day, hour: 8), end: TestDate.date(day: day, hour: 9), calendar: calendar)
-            event.askedBy = name
+            event.answer = answer
             return event
         }
         clock = TestDate.date(hour: 9)
-        source.events = [ask("Later", day: 20, by: ""), ask("Over", day: 10), ask("Weekly", day: 12, id: "w"), ask("Weekly", day: 19, id: "w"),
-                         ask("Mine", day: 13, by: nil), ask("Hidden", day: 14, calendar: "work")]
+        source.events = [ask("Later", day: 20, .waiting(from: nil)), ask("Over", day: 10), ask("Weekly", day: 12, id: "w"), ask("Weekly", day: 19, id: "w"),
+                         ask("Mine", day: 13, nil), ask("Hidden", day: 14, calendar: "work")]
         await store.becameActive()
         store.showAllCalendars()    // whatever was left hidden by another test
         await store.readInvitations()
@@ -426,12 +426,54 @@ final class CalendarStoreTests: XCTestCase {
         source.closeOpened(false)
         XCTAssertEqual(store.invitations.count, 2, "only looked at")
         source.closeOpened(true)
+        XCTAssertEqual(store.answered.map(\.answer), [nil], "the calendar doesn't know yet, but it was answered")
+        _ = store.screen(for: weekly, giving: .declined) { closed += 1 }
+        source.closeOpened(true)
+        XCTAssertEqual(store.answered.map(\.answer), [.declined], "known from the key")
+        source.events[2].answer = .maybe
+        _ = store.screen(for: store.answered[0]) { closed += 1 }
+        source.closeOpened(true)
         XCTAssertEqual(store.invitations.map(\.title), ["Later"], "at once")
-        XCTAssertEqual(store.answered, [weekly])
-        XCTAssertEqual(closed, 2)
+        XCTAssertEqual(store.answered.map(\.answer), [.maybe])
+        XCTAssertEqual(closed, 4)
+        source.events[2].answer = .declined
+        _ = store.screen(for: store.answered[0]) {}
+        source.closeOpened(true)
+        XCTAssertEqual(store.answered.map(\.answer), [.declined], "changed, still once")
+        source.events[2].answer = .accepted
+        await store.readInvitations()
+        XCTAssertEqual(store.answered.map(\.answer), [.accepted], "as the calendar has it")
         source.events.removeAll { $0.title == "Later" }
         await store.readInvitations()
-        XCTAssertEqual(store.answered, [weekly], "gone is not answered")
+        XCTAssertEqual(store.answered.map(\.title), ["Weekly"], "gone is not answered")
+    }
+
+    func test_declinedEvents_showOnlyIfAskedFor_andTakeNoTime() async throws {
+        let source = FakeCalendarSource()
+        func event(_ title: String, _ hour: Int, _ answer: Answer?) -> SourceEvent {
+            var event = SourceEvent.make(title: title, start: TestDate.date(hour: hour), end: TestDate.date(hour: hour + 1))
+            event.answer = answer
+            return event
+        }
+        clock = TestDate.date(hour: 9)
+        source.events = [event("A no", 11, .declined), event("Maybe", 11, .maybe), event("Late no", 20, .declined)]
+        let store = makeStore(source)
+        await store.becameActive()
+        defer { store.showsDeclined = false }
+        func today() throws -> DayBucket { try XCTUnwrap(store.day(at: store.dayIndex(for: store.today))) }
+        store.showsDeclined = false
+        XCTAssertEqual(try today().timedEvents.map(\.title), ["Maybe"])
+        let shares = try today().shares, report = store.report, queries = source.queryCount
+        store.showsDeclined = true
+        XCTAssertEqual(try today().timedEvents.map(\.title), ["Maybe", "A no", "Late no"], "behind one at the same time")
+        XCTAssertEqual(source.queryCount, queries, "nothing is read again")
+        XCTAssertEqual(try today().busy.map(\.title), ["Maybe"])
+        XCTAssertEqual(try today().shares, shares)
+        XCTAssertEqual(store.report, report)
+        XCTAssertEqual(try today().timedEvents.map(\.invitation), ["You said maybe", "You declined", "You declined"])
+        let week = Week(days: store.days(inWeek: 0), calendar: store.calendar, showsWeekend: true, now: TestDate.date(hour: 13))
+        XCTAssertNil(week.next)
+        XCTAssertTrue(makeStore(source).showsDeclined, "it is remembered")
     }
 
     func test_aReminder_isOnItsDay_orTodayOnceOverdue_andTakesNoTime() {

@@ -180,9 +180,12 @@ private struct WeekPage: View {
                         for (event, bar) in shape.bars {
                             let isWritten = bar.height > WeekShape.thin
                             let line = isWritten ? CGRect(x: bar.minX, y: bar.maxY - 2, width: bar.width, height: 2) : bar
-                            context.fill(Path(roundedRect: line, cornerRadius: 1), with: .color(event.color.opacity(event.isOver(at: now) ? 0.5 : 1)))
+                            // Broken where it isn't sure, most of all until it is answered.
+                            let dash: [CGFloat] = event.answer == .maybe ? [6, 3] : event.isUnsure ? [2, 3] : []
+                            context.stroke(Path { $0.move(to: CGPoint(x: line.minX, y: line.midY)); $0.addLine(to: CGPoint(x: line.maxX, y: line.midY)) },
+                                           with: .color(event.color.opacity(event.isOver(at: now) ? 0.5 : 1)), style: StrokeStyle(lineWidth: line.height, dash: dash))
                             // In grey, because what has an hour comes first.
-                            if isWritten { context.write(event.title, titleSize, in: CGRect(x: bar.minX + 1, y: bar.minY, width: bar.width - 1, height: bar.height - 2), DR.inkSecondary) }
+                            if isWritten { context.write(event.title, titleSize, in: CGRect(x: bar.minX + 1, y: bar.minY, width: bar.width - 1, height: bar.height - 2), DR.inkSecondary, isCrossedOut: event.isDeclined) }
                         }
                     }
                     .frame(height: shape.barsHeight)
@@ -452,7 +455,8 @@ enum Found {
         func distance(_ frame: CGRect) -> CGFloat {
             hypot(max(frame.minX - point.x, 0, point.x - frame.maxX), max(frame.minY - point.y, 0, point.y - frame.maxY))
         }
-        // The last of the nearest is the one on top.
+        // The last of the nearest is the one on top, and what was declined is under the rest.
+        let all = all.filter { $0.event?.isDeclined == true } + all.filter { $0.event?.isDeclined != true }
         return all.reversed().min { distance($0.frame) < distance($1.frame) }.flatMap { distance($0.frame) <= 8 ? $0 : nil }
     }
 }
@@ -697,15 +701,15 @@ private struct WrittenDay: View {
                         .rolls(event.start.timeIntervalSince(now))
                 }
             }
-            .foregroundStyle(isPast ? DR.inkSecondary : DR.ink)
+            .foregroundStyle(isPast || event.isDeclined ? DR.inkSecondary : DR.ink)
             .multilineTextAlignment(.leading)
             .padding(.leading, 8)
             .padding(.trailing, isNext ? 10 : 0)
             .padding(.vertical, isNext ? 8 : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .leading) { if !isNext { event.color.opacity(isPast ? 0.5 : 1).frame(width: 4) } }
+            .overlay(alignment: .leading) { if !isNext { event.bar(isPast: isPast).frame(width: 4) } }
             // On a key of its own, like the times in the day view.
-            .background { if isNext { BadgeShape(color: event.color, gap: 0) } }
+            .background { if isNext { BadgeShape(color: event.color, answer: event.answer, gap: 0) } }
         }
         .id(event.id)
     }

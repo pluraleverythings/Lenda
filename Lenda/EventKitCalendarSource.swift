@@ -46,8 +46,7 @@ final class EventKitCalendarSource: CalendarSource {
 
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
         return store.events(matching: predicate).map { ek in
-            let answer = ek.attendees?.first(where: \.isCurrentUser)?.participantStatus
-            return SourceEvent(
+            SourceEvent(
                 id: Self.id(of: ek),
                 title: ek.title.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 } ?? String(localized: "(No title)"),
                 start: ek.startDate,
@@ -58,9 +57,8 @@ final class EventKitCalendarSource: CalendarSource {
                 calendarName: ek.calendar?.title,
                 cgColor: ek.calendar?.cgColor,
                 isReadOnly: ek.calendar?.allowsContentModifications == false,
-                // Cancelled events and invitations the user declined aren't part of their day.
-                isOff: ek.status == .canceled || answer == .declined,
-                askedBy: answer == .pending && ek.organizer?.isCurrentUser != true ? ek.organizer?.name ?? "" : nil
+                isOff: ek.status == .canceled,
+                answer: Self.answer(to: ek)
             )
         } + due
     }
@@ -256,6 +254,16 @@ final class EventKitCalendarSource: CalendarSource {
     func screen(forEvent id: String, start: Date, close: @escaping (_ isAnswered: Bool) -> Void) -> UIViewController? {
         find(id, start).map { event in
             Self.canChange(event) ? EditScreen(event: event, store: store) { _ in close(false) } : EventScreen(event: event, close: close)
+        }
+    }
+
+    private static func answer(to event: EKEvent) -> Answer? {
+        switch event.attendees?.first(where: \.isCurrentUser)?.participantStatus {
+        case .pending: event.organizer?.isCurrentUser == true ? nil : .waiting(from: event.organizer?.name)
+        case .accepted: .accepted
+        case .tentative: .maybe
+        case .declined: .declined
+        default: nil
         }
     }
 

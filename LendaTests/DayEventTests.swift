@@ -99,15 +99,15 @@ final class DayEventTests: XCTestCase {
         XCTAssertEqual(events.withoutMirrored, [events[0], events[4]] + events[6...])
     }
 
-    func test_aDeclinedEvent_takesItsCopiesWithIt() {
-        func event(_ title: String, _ hour: Int, isCopy: Bool = false, isOff: Bool = false) -> SourceEvent {
+    func test_anEventThatIsOff_orDeclined_takesItsCopiesWithIt() {
+        func event(_ title: String, _ hour: Int, isCopy: Bool = false, isOff: Bool = false, _ answer: Answer? = nil) -> SourceEvent {
             let start = TestDate.referenceToday.addingTimeInterval(Double(hour) * 3600)
             return SourceEvent(id: "\(title)\(hour)", title: title, start: start, end: start + 3600, isAllDay: false, location: nil,
-                               calendarID: nil, calendarName: nil, cgColor: nil, isReadOnly: isCopy, isOff: isOff)
+                               calendarID: nil, calendarName: nil, cgColor: nil, isReadOnly: isCopy, isOff: isOff, answer: answer)
         }
-        let events = [event("Declined", 9, isOff: true), event("Busy", 9, isCopy: true), event("Tentative", 9, isCopy: true),
+        let events = [event("Off", 8, isOff: true), event("Busy", 8, isCopy: true), event("Declined", 9, .declined), event("Busy", 9, isCopy: true), event("Tentative", 9, isCopy: true),
                       event("Kept", 10), event("Busy", 11, isCopy: true)]
-        XCTAssertEqual(events.withoutMirrored.map(\.title), ["Kept", "Busy"])
+        XCTAssertEqual(events.withoutMirrored.map(\.title), ["Declined", "Kept", "Busy"], "whether it shows is up to the settings")
     }
 
     // MARK: - Badges

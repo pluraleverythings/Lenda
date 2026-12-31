@@ -203,30 +203,71 @@ private struct EventKeys: View {
     private var keys: some View { ForEach(screen.keys) { EventKey(key: $0).frame(maxWidth: .infinity) } }
 }
 
-/// The answers to an invitation, given without opening it. Only the system's screen can, so there is
-/// one out of sight, and these are its own keys: none shows that it doesn't have.
-struct ReplyKeys: View {
-    @ObservedObject var screen: EventScreen
-    let title: String
+/// Answers an invitation without opening it. Only the system's screen can, and making one takes long
+/// enough to feel. So that comes once a key of ours is pressed, out of sight, and the one of the same
+/// name on it is pressed in turn. One at a time, and apart from the keys, which can be scrolled away.
+@MainActor
+final class Replier: ObservableObject {
+    static let answers: [(answer: Answer, title: String)] = [
+        (.accepted, String(localized: "Accept")), (.maybe, String(localized: "Maybe")), (.declined, String(localized: "Decline"))]
 
-    @State private var isLate = false
+    /// What is being sent, and to which.
+    @Published private(set) var sending: (event: DayEvent, answer: Answer)?
+    @Published private(set) var screen: EventScreen?
+    /// The system's, for its question to point at.
+    @Published private(set) var key: EventScreen.Key?
+
+    /// - Parameter open: What to do when there is no such key.
+    func give(_ answer: Answer, to event: DayEvent, in store: CalendarStore, else open: @escaping () -> Void) {
+        guard sending == nil, let title = Self.answers.first(where: { $0.answer == answer })?.title else { return }
+        sending = (event, answer)
+        var isDone = false
+        screen = store.screen(for: event, giving: answer) { isDone = true } as? EventScreen
+        Task {
+            // They come a moment after the screen does.
+            for _ in 0..<50 where screen != nil && key == nil {
+                try? await Task.sleep(for: .milliseconds(100))
+                key = screen?.replies.first { $0.isEnabled && $0.title.localizedCaseInsensitiveCompare(title) == .orderedSame }
+            }
+            if let key {
+                try? await Task.sleep(for: .milliseconds(50))    // until it is in its place
+                key.press()
+                // It may ask whether that is for all of a series, and be told to leave it.
+                var quiet = 0, patience = 30
+                while !isDone, quiet < patience {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if screen?.presentedViewController == nil { quiet += 1 } else { (quiet, patience) = (0, 10) }
+                }
+            }
+            let isMissing = key == nil
+            (sending, screen, key) = (nil, nil, nil)
+            if isMissing { open() }
+        }
+    }
+}
+
+/// The keys to answer one with.
+struct ReplyKeys: View {
+    @ObservedObject var replier: Replier
+    let event: DayEvent
+    let give: (Answer) -> Void
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 0) { keys.frame(maxWidth: .infinity) }
             VStack(alignment: .leading, spacing: 0) { keys }
         }
-        // Kept free for them, unless none come.
-        .frame(maxWidth: .infinity, minHeight: isLate && screen.replies.isEmpty ? 0 : 44)
-        .task {
-            try? await Task.sleep(for: .seconds(5))
-            isLate = true
-        }
-        // It loads only when it is on the page.
-        .background { Hosted(controller: screen).frame(width: 1, height: 1).opacity(0.011).allowsHitTesting(false).accessibilityHidden(true) }
+        .frame(maxWidth: .infinity)
     }
 
-    private var keys: some View { ForEach(screen.replies) { EventKey(key: $0).accessibilityLabel("\($0.title), \(title)") } }
+    private var keys: some View {
+        ForEach(Replier.answers, id: \.title) { answer, title in
+            let isSending = replier.sending?.event.id == event.id, isThis = isSending && replier.sending?.answer == answer
+            // Marked once it is given, not before.
+            EventKey(key: EventScreen.Key(id: ObjectIdentifier(replier), title: title, isChosen: !isSending && event.answer == answer, isEnabled: replier.sending == nil || isThis, view: isThis ? replier.key?.view : nil) { give(answer) })
+                .accessibilityLabel("\(title), \(event.title)")
+        }
+    }
 }
 
 private struct EventKey: View {

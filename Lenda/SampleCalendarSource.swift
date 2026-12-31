@@ -50,10 +50,14 @@ final class SampleCalendarSource: CalendarSource {
         if showsReminders { result += due.filter { !done.contains($0.id) } }
         return (result.map(moved) + added.map(moved)).filter { $0.start < end && $0.end > start }.map {
             var event = $0
-            event.askedBy = ["Hiring debrief": "Priya Shah", "Lunch at Rosa's": ""][event.title]
+            event.answer = answers[event.title]
             return event
         }
     }
+
+    private let answers: [String: Answer] = [
+        "Hiring debrief": .waiting(from: "Priya Shah"), "Lunch at Rosa's": .waiting(from: nil), "Design review": .accepted, "Climbing": .maybe,
+        "Vendor call": .maybe, "Offsite": .maybe, "All hands": .declined, "Pub quiz": .declined, "Fire drill": .declined, "Kai OOTO | 12/21 - 12/31": .waiting(from: nil)]
 
     // MARK: - Reminders
 
@@ -141,7 +145,10 @@ final class SampleCalendarSource: CalendarSource {
             timed(week, 1, "19:30", "22:00", "Dinner with Luca", Self.home, at: "Trattoria Nove"),
             timed(week, 2, "11:00", "12:30", "Design review", Self.work, at: "Room 4"),
             timed(week, 2, "12:00", "12:45", "Lunch with Sam", Self.home),
+            timed(week, 2, "13:00", "14:30", "All hands", Self.work, at: "Main hall"),
             timed(week, 2, "15:00", "15:30", "1:1", Self.work),
+            timed(week, 2, "19:00", "21:00", "Pub quiz", Self.home),
+            allDay(week, 3, days: 1, "Fire drill", Self.work),
             timed(week, 2, "15:30", "16:15", "Hiring debrief", Self.work),
             timed(week, 2, "16:15", "17:00", "School run", Self.family),
             timed(week, 2, "18:30", "19:45", "Climbing", Self.home, at: "The Arch"),

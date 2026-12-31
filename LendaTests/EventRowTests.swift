@@ -23,6 +23,34 @@ final class EventRowTests: XCTestCase {
         }
     }
 
+    func test_aDeclinedEvent_changesNothingForTheOthers() {
+        let times = [(60, 120), (60, 90), (90, 100), (120, 180), (150, 200)], start = TestDate.date(day: 10)
+        func rows(_ answers: [Answer?]) -> [EventRow] {
+            EventRow.rows(for: zip(times, answers).filter { $0.1 != .accepted }.map { time, answer in
+                var event = SourceEvent.make(id: "\(time)", start: start + Double(time.0) * 60, end: start + Double(time.1) * 60)
+                event.answer = answer
+                return DayEvent.project(event, onto: DateInterval(start: start, duration: 86_400))!
+            })
+        }
+        let real = rows([nil, .accepted, .accepted, nil, nil]), all = rows([nil, .declined, .declined, nil, nil])
+        XCTAssertEqual(all.filter { !$0.event.isDeclined }, real)
+        XCTAssertEqual(all.map(\.level), [0, 1, 1, 0, 1], "aside where it is in the way")
+        XCTAssertEqual(all.map(\.continues), [true, false, false, true, false])
+        XCTAssertEqual(all[2].underlying.map(\.continues), [true], "what is behind it goes on")
+    }
+
+    func test_aFinger_findsTheRealEvent_underADeclinedOne() {
+        let day = DateInterval(start: TestDate.date(day: 10), duration: 86_400)
+        func found(_ answer: Answer?, _ frame: CGRect) -> Found {
+            var event = SourceEvent.make(id: "\(frame)", start: day.start, end: day.start + 3600)
+            event.answer = answer
+            return .event(DayEvent.project(event, onto: day)!, frame)
+        }
+        let real = found(nil, CGRect(x: 0, y: 0, width: 40, height: 80)), no = found(.declined, CGRect(x: 10, y: 20, width: 30, height: 90))
+        XCTAssertEqual(Found.nearest(to: CGPoint(x: 20, y: 40), in: [real, no])?.id, real.id)
+        XCTAssertEqual(Found.nearest(to: CGPoint(x: 20, y: 100), in: [real, no])?.id, no.id)
+    }
+
     func test_backToBack_joinsInLine() {
         let rows = rows((60, 90), (90, 120))
         XCTAssertEqual(rows.map(\.level), [0, 0])

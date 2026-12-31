@@ -47,7 +47,7 @@ struct WholeDayBadges: View {
                         .foregroundStyle(DR.inkSecondary)
                         .padding(.leading, 7).padding(.vertical, 1.5)
                         .background(alignment: .leading) {
-                            Capsule().fill(event.color.opacity(isPast(event) ? 0.5 : 1)).frame(width: 2.5).padding(.vertical, 2)
+                            event.bar(isPast: isPast(event)).frame(width: event.isUnsure ? 4 : 2.5).clipShape(Capsule()).padding(.vertical, 2)
                         }
                 }
             }
@@ -99,6 +99,7 @@ struct EventLine: View {
     private var event: DayEvent { row.event }
     private var stacked: Bool { typeSize.isAccessibilitySize }
     private var isPast: Bool { event.isOver(at: now) }
+    private var isPale: Bool { isPast || event.isDeclined }
 
     var body: some View {
         EventButton(event: event, relation: [isPast ? String(localized: "past") : nil, row.relationText].compactMap { $0 }.joined(separator: ", "), gap: BadgeSize.featured.lineSpacing) {
@@ -115,13 +116,13 @@ struct EventLine: View {
                         badge(under.event).hidden().padding(.leading, BadgeShape.step(under.level))
                     }
                     badge(event)
-                        .foregroundStyle(isPast ? DR.inkSecondary : DR.ink)
+                        .foregroundStyle(isPale ? DR.inkSecondary : DR.ink)
                         .padding(.leading, BadgeShape.step(row.level))
                 }
                 .anchorPreference(key: BadgeAnchors.self, value: .leading) { [row.id: $0] }
                 VStack(alignment: .leading, spacing: 0) {
                     event.marked.font(DR.type(.subheadline, .medium))
-                        .foregroundStyle(isPast ? DR.inkSecondary : DR.ink)
+                        .foregroundStyle(isPale ? DR.inkSecondary : DR.ink)
                     if let detail = event.detailText {
                         Blend(amount: detailAmount) {
                             Color.clear.frame(height: 0)
@@ -163,7 +164,7 @@ struct EventLine: View {
             .frame(maxHeight: continues ? .infinity : nil)
             .background {
                 GeometryReader { proxy in
-                    BadgeShape(color: event.color, isPast: isPast, joinsAbove: joinsAbove,
+                    BadgeShape(color: event.color, answer: event.answer, isPast: isPast, joinsAbove: joinsAbove,
                                joinsBelow: continues, isOnTop: isOnTop, showsDot: showsDot,
                                gap: BadgeSize.featured.lineSpacing)
                         .frame(height: proxy.size.height * (continues ? 1 : height))
@@ -231,7 +232,7 @@ struct EventDetail: ViewModifier {
     private func openKey(_ event: DayEvent, _ open: @escaping () -> Void) -> some View {
         Button(action: open) {
             HStack {
-                Text(store.canChange(event) ? "Edit" : event.invitation != nil ? "Details and reply" : "Details")
+                Text(store.canChange(event) ? "Edit" : event.answer != nil ? "Details and reply" : "Details")
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").imageScale(.small)
             }
@@ -278,7 +279,7 @@ struct EventDetail: ViewModifier {
             VStack(alignment: .leading, spacing: 8) {
                 Text(event.title).font(DR.type(.headline, .semibold)).foregroundStyle(DR.ink)
                 if event.reminder == nil || !event.isAllDay { Text(event.spanText).foregroundStyle(DR.ink) }
-                if let invitation = event.invitation { Text(invitation).foregroundStyle(DR.accentInk) }
+                if let invitation = event.invitation { Text(invitation).foregroundStyle(event.answer?.isWaiting == true ? DR.accentInk : DR.ink) }
                 if event.bundled.isEmpty, let due = event.dueText { Text(due).foregroundStyle(event.reminder?.overdue == nil ? DR.inkSecondary : DR.accentInk) }
                 if let location = event.location { Text(location) }
                 if let link = event.link, let site = DayEvent.site(link) {

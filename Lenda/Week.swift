@@ -31,10 +31,10 @@ struct Week {
 
         var written = Set<String>()
         entries = days.map { day in day.events.filter { written.insert($0.occurrence).inserted } }
-        hiddenCount = Set(all.flatMap(\.events).map(\.occurrence)).subtracting(written).count
+        hiddenCount = Set(all.flatMap(\.events).filter { !$0.isDeclined }.map(\.occurrence)).subtracting(written).count
 
         let isThisWeek = all.contains { $0.interval.start <= now && now < $0.interval.end }
-        next = isThisWeek ? entries.joined().first { !$0.coversDay && $0.start > now } : nil
+        next = isThisWeek ? entries.joined().first { !$0.coversDay && !$0.isDeclined && $0.start > now } : nil
 
         var spans: [Span] = []
         for (column, day) in days.enumerated() {

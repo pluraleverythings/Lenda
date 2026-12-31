@@ -55,6 +55,10 @@ struct SettingsSheet: View {
                         .font(DR.type(.body)).frame(minHeight: 44).contentShape(Rectangle())
                     }
                 }
+                Toggle(isOn: $store.showsDeclined) {
+                    Text("Show declined events").font(DR.type(.body)).foregroundStyle(DR.ink)
+                }
+                .tint(DR.accentKey)
                 VStack(alignment: .leading, spacing: 4) {
                     Toggle(isOn: Binding { store.showsReminders } set: { isOn in Task { isRefused = await !store.showReminders(isOn) } }) {
                         Text("Reminders on their days").font(DR.type(.body)).foregroundStyle(DR.ink)

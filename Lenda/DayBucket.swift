@@ -10,8 +10,8 @@ struct DayBucket: Identifiable, Equatable {
     var date: Date { interval.start }
     var events: [DayEvent] { allDayEvents + timedEvents }
     /// What takes time: also something with hours that runs right through the day, but not a
-    /// birthday or someone's holiday, or something to do.
-    var busy: [DayEvent] { events.filter { !$0.isAllDay && $0.reminder == nil } }
+    /// birthday or someone's holiday, something to do, or what was declined.
+    var busy: [DayEvent] { events.filter { !$0.isAllDay && $0.takesTime } }
 
     /// What each calendar takes of an eight-hour day, always in the same order. At most 1
     /// together.
@@ -26,7 +26,8 @@ struct DayBucket: Identifiable, Equatable {
         self.interval = interval
         let events = sources
             .compactMap { DayEvent.project($0, onto: interval) }
-            .sorted { ($0.start, $0.end, $0.title) < ($1.start, $1.end, $1.title) }
+            // One that was declined makes room for another at that time.
+            .sorted { ($0.start, $0.isDeclined ? 1 : 0, $0.end, $0.title) < ($1.start, $1.isDeclined ? 1 : 0, $1.end, $1.title) }
         let overdue = events.filter { $0.reminder?.overdue != nil }
         // A backlog would push the day itself off the page.
         allDayEvents = events.filter(\.coversDay).filter { overdue.count <= 3 || $0.reminder?.overdue == nil }
@@ -34,7 +35,7 @@ struct DayBucket: Identifiable, Equatable {
         timedEvents = events.filter { !$0.coversDay }
 
         var shares: [Share] = []
-        for event in timedEvents.filter({ $0.reminder == nil }).sorted(by: { ($0.calendarName ?? "") < ($1.calendarName ?? "") }) {
+        for event in timedEvents.filter(\.takesTime).sorted(by: { ($0.calendarName ?? "") < ($1.calendarName ?? "") }) {
             let hours = min(event.end, interval.end).timeIntervalSince(max(event.start, interval.start)) / 3600
             let amount = max(0, hours) / 8
             // Calendars of one colour can't be told apart, so they count as one.

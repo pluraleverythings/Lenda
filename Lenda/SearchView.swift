@@ -201,23 +201,23 @@ private struct HitLine: View {
                 }
                 .frame(width: typeSize.isAccessibilitySize ? nil : dateWidth, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(marked(event.title, .subheadline)).font(DR.type(.subheadline))
+                    Text(marked(event.title, .subheadline)).strikethrough(event.isDeclined).font(DR.type(.subheadline))
                     Text(details.dropFirst().reduce(details.first ?? "") { $0 + " · " + $1 })
                         .font(DR.type(.caption)).foregroundStyle(DR.inkSecondary).lineLimit(2)
                 }
             }
-            .foregroundStyle(isPast ? DR.inkSecondary : DR.ink)
+            .foregroundStyle(isPast || event.isDeclined ? DR.inkSecondary : DR.ink)
             .multilineTextAlignment(.leading)
             .padding(.leading, 12)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .overlay(alignment: .leading) { event.color.opacity(isPast ? 0.5 : 1).frame(width: 4) }
+            .overlay(alignment: .leading) { event.bar(isPast: isPast).frame(width: 4) }
             .padding(.vertical, 8)
             .overlay(alignment: .top) { DR.rule.frame(height: DR.hairline) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([event.title, event.start.formatted(date: .complete, time: .omitted), span ?? event.timeText(), repeats, event.location, event.calendarName]
+        .accessibilityLabel([event.title, event.start.formatted(date: .complete, time: .omitted), span ?? event.timeText(), repeats, event.invitation, event.location, event.calendarName]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint("Opens the day")
         .accessibilityAddTraits(.isButton)

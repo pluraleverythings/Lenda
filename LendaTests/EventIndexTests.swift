@@ -114,7 +114,7 @@ final class EventIndexTests: XCTestCase {
         let source = FakeCalendarSource()
         source.writableCalendars.append(EventCalendar(id: "work", title: "Work", cgColor: nil))
         var declined = event("call declined", 3, 11, calendar: "home")
-        declined.isOff = true
+        declined.answer = .declined
         source.events = [event("call home", 3, 11, calendar: "home"), event("call work", 3, 11, calendar: "work"), declined,
                          event("call too", 3, 11, calendar: "home")]
         let store = CalendarStore(source: source, calendar: TestDate.mondayCalendar, now: { TestDate.referenceToday }, settings: settings)
@@ -122,6 +122,13 @@ final class EventIndexTests: XCTestCase {
         store.toggle(source.calendars[1])
         let index = await store.readIndex()
         XCTAssertEqual(Set(try XCTUnwrap(index).hits(for: "call", at: now).coming.map(\.event.title)), ["call home", "call too"])
+        store.showsDeclined = true
+        let all = await store.readIndex()
+        XCTAssertEqual(try XCTUnwrap(all).hits(for: "declined", at: now).count, 1)
+        // The next of a series, and one after it.
+        let later = event("call declined", 3, 18, calendar: "home")
+        XCTAssertEqual(EventIndex([declined, later].map { SourceEvent(id: "s", title: $0.title, start: $0.start, end: $0.end, isAllDay: false, location: nil, calendarID: nil, calendarName: nil, cgColor: nil, isReadOnly: false, answer: $0.answer) })
+            .hits(for: "declined", at: now).coming.map(\.event.start), [later.start])
     }
 
     @MainActor

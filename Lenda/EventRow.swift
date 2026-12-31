@@ -57,9 +57,10 @@ struct EventRow: Identifiable, Equatable {
                     Underlying(event: events[$0.index], level: $0.level, continues: reachesNext($0.index))
                 },
                 joined: joined.map { events[$0.index] },
-                continues: reachesNext(i)
+                continues: !events[i].isDeclined && reachesNext(i)
             )
-            running.append((i, level))
+            // What was declined makes way for the others, and never they for it.
+            if !events[i].isDeclined { running.append((i, level)) }
             return row
         }
     }

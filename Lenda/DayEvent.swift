@@ -16,8 +16,8 @@ struct DayEvent: Identifiable, Equatable {
     /// The link in the location, such as a video call.
     let link: URL?
     private(set) var calendarName: String?
-    /// Set on an invitation that waits for an answer.
-    var askedBy: String?
+    /// Set on an invitation.
+    var answer: Answer?
     /// Set on something to do.
     var reminder: Reminder?
     /// Those that this one stands for.
@@ -47,12 +47,12 @@ struct DayEvent: Identifiable, Equatable {
             start: source.start,
             end: source.end,
             day: day,
-            color: source.cgColor.map(Color.init(cgColor:)) ?? .gray,
+            color: source.answer == .declined ? DR.inkSecondary : source.cgColor.map(Color.init(cgColor:)) ?? .gray,
             isAllDay: source.isAllDay,
             location: shortened(source.location),
             link: link,
             calendarName: source.calendarName,
-            askedBy: source.askedBy,
+            answer: source.answer,
             reminder: source.reminder
         )
     }
@@ -74,21 +74,28 @@ struct DayEvent: Identifiable, Equatable {
     /// Something to do isn't, however late, until it is done.
     func isOver(at now: Date) -> Bool { end <= now && reminder == nil }
 
+    var isDeclined: Bool { answer == .declined }
+    /// It may or may not take place for the user.
+    var isUnsure: Bool { answer == .maybe || answer?.isWaiting == true }
+    /// Not something to do, or something that goes on without the user.
+    var takesTime: Bool { reminder == nil && !isDeclined }
+
     var startsEarlier: Bool { start < day.start }
     /// Runs through the whole day, whether or not it was entered as all-day.
     var coversDay: Bool { isAllDay || (start <= day.start && end >= day.end) }
 
     /// Back to back: `next` starts the moment this one ends.
     func leads(into next: DayEvent) -> Bool {
-        !coversDay && !next.coversDay && end > start && end == next.start
+        !coversDay && !next.coversDay && !isDeclined && !next.isDeclined && end > start && end == next.start
     }
 
     // MARK: - Text
 
-    /// Its title, with a mark on one that waits for an answer or to be ticked.
+    /// Its title, with a mark on one that waits for an answer or to be ticked, or that is a maybe, and
+    /// crossed out if it was declined.
     var marked: Text {
-        let mark = reminder != nil ? "circle" : askedBy != nil ? "envelope" : nil
-        return mark.map { Text("\(Image(systemName: $0)) \(title)") } ?? Text(title)
+        let mark = reminder != nil ? "circle" : answer?.isWaiting == true ? "envelope" : answer == .maybe ? "questionmark" : nil
+        return mark.map { Text("\(Image(systemName: $0)) \(title)") } ?? Text(title).strikethrough(isDeclined)
     }
 
     /// Nil on an event.
@@ -96,8 +103,14 @@ struct DayEvent: Identifiable, Equatable {
         reminder.map { $0.overdue.map { String(localized: "Reminder, due since \($0.formatted(.dateTime.day().month(.abbreviated)))") } ?? String(localized: "Reminder") }
     }
 
+    /// What there is to say of one, unless it is simply on.
     var invitation: String? {
-        askedBy.map { $0.isEmpty ? String(localized: "Not answered yet") : String(localized: "\($0) invited you, not answered yet") }
+        switch answer {
+        case nil, .accepted: nil
+        case .waiting(let sender): sender.map { String(localized: "\($0) invited you, not answered yet") } ?? String(localized: "Not answered yet")
+        case .maybe: String(localized: "You said maybe")
+        case .declined: String(localized: "You declined")
+        }
     }
 
     func timeText(_ style: Date.FormatStyle = .clockTime) -> String {

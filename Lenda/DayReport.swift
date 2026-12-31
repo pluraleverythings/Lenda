@@ -13,7 +13,7 @@ struct DayReport {
     private static let most = 6
 
     var text: String {
-        let left = today.timedEvents.filter { max($0.end, $0.start + 1) > now }
+        let left = today.timed.filter { max($0.end, $0.start + 1) > now }
         let current = left.filter { $0.start <= now }, coming = left.filter { $0.start > now }
         var says: [String] = []
 
@@ -48,13 +48,13 @@ struct DayReport {
             }
         } else if !current.isEmpty {
             says.append(String(localized: "Nothing after that today."))
-        } else if !today.timedEvents.isEmpty {
+        } else if !today.timed.isEmpty {
             says.append(String(localized: "Nothing more today."))
         } else {
-            says.append(today.allDayEvents.isEmpty ? String(localized: "Nothing on today.") : String(localized: "Nothing at a set time today."))
+            says.append(today.wholeDay.isEmpty ? String(localized: "Nothing on today.") : String(localized: "Nothing at a set time today."))
         }
 
-        if let first = tomorrow?.timedEvents.first(where: { !$0.startsEarlier }) {
+        if let first = tomorrow?.timed.first(where: { !$0.startsEarlier }) {
             says.append(String(localized: "First tomorrow is \(first.title), at \(time(first.start))."))
         }
         if let names = tomorrow.flatMap(wholeDay) { says.append(String(localized: "All day tomorrow: \(names).")) }
@@ -69,7 +69,7 @@ struct DayReport {
     }
 
     /// The first few. Birthdays and holidays can add up.
-    private func wholeDay(_ day: DayBucket) -> String? { names(day.allDayEvents.filter { $0.reminder == nil }) }
+    private func wholeDay(_ day: DayBucket) -> String? { names(day.wholeDay.filter { $0.reminder == nil }) }
 
     private func names(_ events: [DayEvent]) -> String? {
         let titles = events.map(\.title), more = titles.count - 3
@@ -87,4 +87,10 @@ struct DayReport {
               event.link.flatMap(DayEvent.site).map({ !place.contains($0) }) ?? true else { return "" }
         return ", \(place.trimmingCharacters(in: .whitespaces))"
     }
+}
+
+/// Without what was declined, which is only there to be seen.
+private extension DayBucket {
+    var timed: [DayEvent] { timedEvents.filter { !$0.isDeclined } }
+    var wholeDay: [DayEvent] { allDayEvents.filter { !$0.isDeclined } }
 }

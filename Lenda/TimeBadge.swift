@@ -73,12 +73,15 @@ struct TimeBadge: View {
 /// an outline to lift it off.
 struct BadgeShape: View {
     let color: Color
+    var answer: Answer?
     var isPast = false
     var joinsAbove = false
     var joinsBelow = false
     var isOnTop = false
     var showsDot = false
     let gap: CGFloat
+
+    private var isFlat: Bool { isPast || answer == .declined }
 
     /// How far right a badge sits at an overlap level. Past the third they share a step.
     static func step(_ level: Int) -> CGFloat { CGFloat(min(level, 3)) * 10 }
@@ -87,12 +90,12 @@ struct BadgeShape: View {
         let top: CGFloat = joinsAbove ? 0 : 4, bottom: CGFloat = joinsBelow ? 0 : 4
         let outline = UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom,
                                              bottomTrailingRadius: bottom, topTrailingRadius: top)
-        DR.key.opacity(isPast ? 0.5 : 1)
-            .overlay(alignment: .leading) { color.opacity(isPast ? 0.5 : 1).frame(width: 4) }
+        DR.key.opacity(isFlat ? 0.5 : 1)
+            .overlay(alignment: .leading) { EventBar(color: color, answer: answer, isPast: isPast).frame(width: 4) }
             .background(DR.surface)
             .clipShape(outline)
             // The lower edge of a key catching no light. What is over lies flat, like print.
-            .shadow(color: .black.opacity(isPast ? 0 : 0.28), radius: 0.5, y: 0.75)
+            .shadow(color: .black.opacity(isFlat ? 0 : 0.28), radius: 0.5, y: 0.75)
             .background { if isOnTop { outline.fill(DR.surface).padding(-1.5) } }
             .padding(.bottom, joinsBelow ? -gap : 0)
             .overlay(alignment: .topLeading) {

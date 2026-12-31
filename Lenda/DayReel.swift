@@ -198,10 +198,10 @@ private struct PlainDay: View {
                             TimeBadge(event: event, size: .plain, hangsArrow: true).padding(.leading, 8).frame(minWidth: timeWidth, alignment: .leading)
                             event.marked.font(DR.type(.footnote))
                         }
-                        .foregroundStyle(event.isOver(at: now) ? DR.inkSecondary : DR.ink)
+                        .foregroundStyle(event.isOver(at: now) || event.isDeclined ? DR.inkSecondary : DR.ink)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(alignment: .leading) { event.color.opacity(event.isOver(at: now) ? 0.5 : 1).frame(width: 4) }
+                        .overlay(alignment: .leading) { event.bar(isPast: event.isOver(at: now)).frame(width: 4) }
                     }
                 }
             }
@@ -392,10 +392,10 @@ struct FeaturedDay: View {
     }
 
     private func upNext(_ now: Date) -> (when: String, event: DayEvent)? {
-        if let current = day.timedEvents.last(where: { $0.start <= now && $0.end > now }) {
+        if let current = day.timedEvents.last(where: { !$0.isDeclined && $0.start <= now && $0.end > now }) {
             return (String(localized: "now"), current)
         }
-        return day.timedEvents.first { $0.start > now }.map {
+        return day.timedEvents.first { !$0.isDeclined && $0.start > now }.map {
             ($0.wait(from: now), $0)
         }
     }
