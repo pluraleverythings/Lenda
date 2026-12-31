@@ -541,16 +541,6 @@
         }
       }
     },
-    "Days of a period" : {
-      "localizations" : {
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Giorni delle mestruazioni"
-          }
-        }
-      }
-    },
     "Decline" : {
       "localizations" : {
         "it" : {

@@ -124,20 +124,88 @@ private struct PeriodMonths: View {
                 .accessibilityAddTraits(.isHeader)
             Text(failure ?? galendar.problem?.localizedDescription ?? String(localized: "Or hold the drop key, and ink runs into them."))
                 .font(DR.type(.footnote)).foregroundStyle(failure == nil && galendar.problem == nil ? DR.inkSecondary : DR.error)
-            MultiDatePicker("Days of a period", selection: Binding { galendar.marked } set: { marked in
+            DropCalendar(galendar: galendar, marked: galendar.marked) { marked in
                 do {
                     try galendar.mark(marked)
                     failure = nil
                 } catch { failure = error.localizedDescription }
-            }, in: ..<(galendar.date(of: galendar.today) + 1))    // it takes in the day this falls on
-                .tint(Galendar.ink)
-                .disabled(galendar.problem != nil)
+            }
+            .disabled(galendar.problem != nil)
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: 320)
         .padding(16)
         .presentationCompactAdaptation(.popover)
         .presentationBackground(DR.key)
+    }
+}
+
+/// The system's months with a drop under each day that has come, which fills once the day is marked.
+/// `MultiDatePicker` has no room for one.
+private struct DropCalendar: UIViewRepresentable {
+    let galendar: Galendar
+    let marked: Set<DateComponents>
+    let mark: (Set<DateComponents>) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(galendar: galendar) }
+
+    func makeUIView(context: Context) -> UICalendarView {
+        let view = UICalendarView()
+        view.calendar = .autoupdatingCurrent
+        view.availableDateRange = DateInterval(start: .distantPast, end: galendar.date(of: galendar.today) + 1)    // it takes in the day this falls on
+        view.tintColor = UIColor(Galendar.ink)
+        view.delegate = context.coordinator
+        view.selectionBehavior = UICalendarSelectionMultiDate(delegate: context.coordinator)
+        view.setContentHuggingPriority(.required, for: .vertical)
+        return view
+    }
+
+    func updateUIView(_ view: UICalendarView, context: Context) {
+        context.coordinator.mark = mark
+        view.isUserInteractionEnabled = context.environment.isEnabled
+        // Also after one that could not be saved, which goes back.
+        guard let selection = view.selectionBehavior as? UICalendarSelectionMultiDate,
+              Set(selection.selectedDates.compactMap(view.calendar.date)) != Set(marked.compactMap(view.calendar.date)) else { return }
+        selection.setSelectedDates(Array(marked), animated: false)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UICalendarView, context: Context) -> CGSize? {
+        let width = proposal.width ?? 320
+        return uiView.systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+    }
+
+    final class Coordinator: NSObject, UICalendarViewDelegate, UICalendarSelectionMultiDateDelegate {
+        private let galendar: Galendar
+        var mark: (Set<DateComponents>) -> Void = { _ in }
+
+        init(galendar: Galendar) { self.galendar = galendar }
+
+        func calendarView(_ view: UICalendarView, decorationFor day: DateComponents) -> UICalendarView.Decoration? {
+            guard let number = view.calendar.date(from: day).map(galendar.number), number <= galendar.today else { return nil }
+            return .customView { [galendar] in
+                let drop = UIHostingConfiguration { FillingDrop(galendar: galendar, day: number) }.margins(.all, 0).makeContentView()
+                drop.isUserInteractionEnabled = false
+                return drop
+            }
+        }
+
+        func multiDateSelection(_ selection: UICalendarSelectionMultiDate, didSelectDate: DateComponents) { mark(Set(selection.selectedDates)) }
+        func multiDateSelection(_ selection: UICalendarSelectionMultiDate, didDeselectDate: DateComponents) { mark(Set(selection.selectedDates)) }
+    }
+}
+
+/// Follows what is logged by itself.
+private struct FillingDrop: View {
+    let galendar: Galendar
+    let day: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let isLogged = galendar.days.contains(day)
+        InkDrop(level: 0)
+            .overlay { InkDrop(level: 1).mask(alignment: .bottom) { Rectangle().scaleEffect(y: isLogged ? 1 : 0, anchor: .bottom) } }
+            .frame(height: 16)    // a little more is cut off
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: isLogged)
     }
 }
 
