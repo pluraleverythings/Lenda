@@ -302,6 +302,7 @@ private extension EKRecurrenceRule {
 
 private extension EventCalendar {
     init(_ calendar: EKCalendar) {
-        self.init(id: calendar.calendarIdentifier, title: calendar.title, cgColor: calendar.cgColor, isList: calendar.allowedEntityTypes == .reminder)
+        self.init(id: calendar.calendarIdentifier, title: calendar.title, cgColor: calendar.cgColor, isList: calendar.allowedEntityTypes == .reminder,
+                  isOutlook: calendar.source?.sourceType == .exchange && calendar.allowedEntityTypes.contains(.event))
     }
 }

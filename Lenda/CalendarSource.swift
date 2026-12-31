@@ -174,6 +174,8 @@ struct EventCalendar: Identifiable, Equatable {
     let cgColor: CGColor?
     /// Of reminders.
     var isList = false
+    /// It loses what is declined.
+    var isOutlook = false
 }
 
 enum CalendarWriteError: LocalizedError {

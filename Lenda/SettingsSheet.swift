@@ -4,6 +4,7 @@ struct SettingsSheet: View {
     @ObservedObject var store: CalendarStore
     /// They were asked for, and iOS or the person said no.
     @State private var isRefused = false
+    @State private var hasOutlook = false
     @State private var height: CGFloat = 560
     @Environment(\.openURL) private var openURL
     @AppStorage(Palette.key) private var palette = Palette.paper
@@ -57,7 +58,7 @@ struct SettingsSheet: View {
                 }
                 Toggle(isOn: $store.showsDeclined) {
                     Text("Show declined events").font(DR.type(.body)).foregroundStyle(DR.ink)
-                    Text("Outlook deletes them, unless it is set to save them.").font(DR.type(.caption)).foregroundStyle(DR.inkSecondary)
+                    if hasOutlook { Text("Outlook deletes them, unless it is set to save them.").font(DR.type(.caption)).foregroundStyle(DR.inkSecondary) }
                 }
                 .tint(DR.accentKey)
                 VStack(alignment: .leading, spacing: 4) {
@@ -97,6 +98,7 @@ struct SettingsSheet: View {
         .scrollBounceBehavior(.basedOnSize)
         .buttonStyle(.plain)
         // As tall as what is in it, or its round corners cut through the last line.
+        .onAppear { hasOutlook = store.calendars.contains(where: \.isOutlook) }    // once, listing them takes a while
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
         .presentationBackground(DR.surface)

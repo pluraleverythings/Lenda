@@ -75,7 +75,7 @@ beside them, with the year in the corner.
   Whole-day events sit side by side, and the day in focus drops its second lines when that
   makes it fit.
 - **Always current.** Calendar changes appear by themselves. Cancelled events are left out, and so are
-  invitations you declined, unless Settings says to show them (Outlook deletes them, so there are none to show unless it is set to save them). So are the "Free", "Busy" and "Tentative" copies
+  invitations you declined, unless Settings says to show them (Outlook deletes them, so there are none to show unless it is set to save them, which Settings says to those who use it). So are the "Free", "Busy" and "Tentative" copies
   from a calendar that is shared as availability only, also those of what you declined. A
   "Busy" stays if it is the only sign that you're taken.
 - **Tap an event** for its details, and tap those for all of it on the system's own screen. One you can change opens
