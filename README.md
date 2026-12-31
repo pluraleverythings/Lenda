@@ -82,7 +82,7 @@ beside them, with the year in the corner.
   from a calendar that is shared as availability only, also those of what you declined. A
   "Busy" stays if it is the only sign that you're taken.
 - **Tap an event** for its details, and tap those for all of it on the system's own screen. One you can change opens
-  ready to edit, on a page tinted with your colour scheme. One you can only read, or answer, is on a grey page with
+  ready to edit, under a band in your colour scheme. One you can only read, or answer, is on a grey page with
   its keys in one row at the bottom. Tap **today's date** when it is on top for the words Siri says about it.
 - **Open invitations.** An envelope beside the knob counts those in the coming year that you haven't answered, and
   opens a list of them, each with keys to accept, decline or say maybe. In the lists of their days they carry an envelope too.

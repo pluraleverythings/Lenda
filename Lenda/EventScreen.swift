@@ -135,6 +135,9 @@ struct EventSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Coloured where it can be changed, and grey where it can only be read. Never over the
+            // page: another process draws that, and iOS 27 gives it no touches while it is covered.
+            if isEditable { DR.accent.frame(height: 6) }
             if let screen {
                 Hosted(controller: screen).ignoresSafeArea()
             } else {
@@ -149,9 +152,6 @@ struct EventSheet: View {
             if !isEditable { bar }
         }
         .background(Color(.systemGroupedBackground))
-        // Coloured where it can be changed, and grey where it can only be read. On top, because the
-        // system draws the page.
-        .overlay { if isEditable { DR.accent.opacity(0.1).ignoresSafeArea().allowsHitTesting(false) } }
         // Its own keys close it, and ask before they lose what was changed. Nobody else can tell.
         .interactiveDismissDisabled(isEditable)
         .onAppear {
