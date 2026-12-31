@@ -140,6 +140,15 @@ final class Galendar {
         return min(0.95, forecast.likelihood(on: day))
     }
 
+    /// The furthest day with a drop, or today if none is expected.
+    var horizon: Int { max(today, forecast?.periods.flatMap(\.listed).max() ?? today) }
+
+    /// What a drop on a day stands for, in words. Nil where there is none.
+    func meaning(of day: Int) -> SourceEvent? { events(from: date(of: day), to: date(of: day)).first }
+
+    /// When the next period is likely to start.
+    var nextNote: String? { forecast?.periods.first?.listed.min().flatMap(startNote) }
+
     /// How dark that is, on the knob and on the days. What is only likely is never as dark as what was logged.
     nonisolated static func strength(_ likelihood: Double) -> Double { likelihood <= 0 ? 0 : likelihood < 1 ? 0.2 + 0.55 * likelihood : 1 }
 

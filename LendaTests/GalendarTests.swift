@@ -72,6 +72,22 @@ final class GalendarTests: XCTestCase {
         }
     }
 
+    func test_theMonthsEnd_withTheLastDrop_andEveryDropHasWords() throws {
+        let galendar = make(), today = galendar.today
+        XCTAssertEqual(galendar.horizon, today)
+        XCTAssertNil(galendar.nextNote)
+        for cycle in 1...4 { try galendar.toggle(today - cycle * 28 + 10) }
+        XCTAssertGreaterThan(galendar.horizon, today + 28)
+        XCTAssertGreaterThan(galendar.ink(on: galendar.horizon), 0)
+        XCTAssertNotNil(galendar.nextNote)
+        for day in today + 1...today + 200 {
+            XCTAssertEqual(galendar.meaning(of: day) != nil, galendar.ink(on: day) > 0)
+            if day > galendar.horizon { XCTAssertEqual(galendar.ink(on: day), 0) }
+        }
+        try galendar.deleteAll()
+        XCTAssertEqual(galendar.horizon, today)
+    }
+
     func test_theRipple_readsNoCalendars() async throws {
         let source = FakeCalendarSource(), store = await store(source, make())
         _ = store.day(at: 0)

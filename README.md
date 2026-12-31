@@ -91,7 +91,8 @@ beside them, with the year in the corner.
   Undo takes that back. Their lists are switched with the calendars. Those without a date are left out, and new ones are
   made in Reminders.
 - **Galendar**, an experiment that is off until you switch it on in Settings, tracks periods. A drop key beside the
-  knob, full while today is logged, brings up the months to mark any days gone by. Hold it and ink runs into the days
+  knob, full while today is logged, brings up the months: back to mark any days gone by, and on to
+  the periods to come, each day with a drop as full as it is likely. Tap one of those for what it means. Hold the key and ink runs into the days
   on the knob from the one in focus, one more with every heartbeat; slide along the rim to say how far, or off the
   knob to leave it. Let go, and a ripple runs out over the year. On its day a period is a drop and not a word. The next
   ones are paler the less sure they are, in the same shade on the knob and on the day, where the drop is also filled

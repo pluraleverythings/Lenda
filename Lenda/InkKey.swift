@@ -113,22 +113,32 @@ struct InkKey: View {
     }
 }
 
-/// The months, with the days that were logged marked. Any day that has come can be marked or cleared.
+/// The months, back through what was logged and on through the forecast. Any day that has come
+/// can be marked or cleared, and one that is only expected says what it means.
 private struct PeriodMonths: View {
     let galendar: Galendar
     @State private var failure: String?
+    /// The day to come that was tapped.
+    @State private var asked: Int?
 
     var body: some View {
+        let words = words
         VStack(alignment: .leading, spacing: 4) {
-            Text("Tap the days of a period").font(DR.type(.headline, .medium)).foregroundStyle(DR.ink)
+            Text(words.title).font(DR.type(.headline, .medium)).foregroundStyle(DR.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text(failure ?? galendar.problem?.localizedDescription ?? String(localized: "Or hold the drop key, and ink runs into them."))
+            Text(failure ?? galendar.problem?.localizedDescription ?? words.note)
                 .font(DR.type(.footnote)).foregroundStyle(failure == nil && galendar.problem == nil ? DR.inkSecondary : DR.error)
             DropCalendar(galendar: galendar, marked: galendar.marked) { marked in
+                asked = nil
                 do {
                     try galendar.mark(marked)
                     failure = nil
                 } catch { failure = error.localizedDescription }
+            } ask: { day in
+                asked = day
+                failure = nil
+                guard let words = day.flatMap(self.words) else { return }
+                AccessibilityNotification.Announcement("\(words.title). \(words.note)").post()
             }
             .disabled(galendar.problem != nil)
         }
@@ -138,21 +148,39 @@ private struct PeriodMonths: View {
         .presentationCompactAdaptation(.popover)
         .presentationBackground(DR.key)
     }
+
+    private var words: (title: String, note: String) {
+        if let asked, let words = words(on: asked) { return words }
+        if let next = galendar.nextNote { return (String(localized: "Next period"), next) }
+        return (String(localized: "Tap the days of a period"), String(localized: "Or hold the drop key, and ink runs into them."))
+    }
+
+    private func words(on day: Int) -> (title: String, note: String)? {
+        galendar.meaning(of: day).map {
+            ("\($0.start.formatted(.dateTime.weekday().day().month(.abbreviated))) · \($0.title)", $0.location ?? "")
+        }
+    }
 }
 
-/// The system's months with a drop under each day that has come, which fills once the day is marked.
+/// The system's months with a drop under each day that has come, which fills once the day is marked,
+/// and under each to come that is expected, as full as it is likely.
 /// `MultiDatePicker` has no room for one.
 private struct DropCalendar: UIViewRepresentable {
     let galendar: Galendar
     let marked: Set<DateComponents>
     let mark: (Set<DateComponents>) -> Void
+    /// With nothing, once the month is turned.
+    let ask: (Int?) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(galendar: galendar) }
 
     func makeUIView(context: Context) -> UICalendarView {
         let view = UICalendarView()
         view.calendar = .autoupdatingCurrent
-        view.availableDateRange = DateInterval(start: .distantPast, end: galendar.date(of: galendar.today) + 1)    // it takes in the day this falls on
+        // To the end of a month, with room for the forecast that the first day logged brings. Changed
+        // later on, the day that was just tapped would lose its circle.
+        let last = galendar.date(of: max(galendar.horizon, galendar.today + 100))
+        view.availableDateRange = DateInterval(start: .distantPast, end: (view.calendar.dateInterval(of: .month, for: last)?.end ?? last) - 1)
         view.tintColor = UIColor(Galendar.ink)
         view.delegate = context.coordinator
         view.selectionBehavior = UICalendarSelectionMultiDate(delegate: context.coordinator)
@@ -162,10 +190,12 @@ private struct DropCalendar: UIViewRepresentable {
 
     func updateUIView(_ view: UICalendarView, context: Context) {
         context.coordinator.mark = mark
+        context.coordinator.ask = ask
+        let selection = view.selectionBehavior as? UICalendarSelectionMultiDate
         view.isUserInteractionEnabled = context.environment.isEnabled
+        selection?.updateSelectableDates()    // the forecast may have moved
         // Also after one that could not be saved, which goes back.
-        guard let selection = view.selectionBehavior as? UICalendarSelectionMultiDate,
-              Set(selection.selectedDates.compactMap(view.calendar.date)) != Set(marked.compactMap(view.calendar.date)) else { return }
+        guard let selection, Set(selection.selectedDates.compactMap(view.calendar.date)) != Set(marked.compactMap(view.calendar.date)) else { return }
         selection.setSelectedDates(Array(marked), animated: false)
     }
 
@@ -177,11 +207,12 @@ private struct DropCalendar: UIViewRepresentable {
     final class Coordinator: NSObject, UICalendarViewDelegate, UICalendarSelectionMultiDateDelegate {
         private let galendar: Galendar
         var mark: (Set<DateComponents>) -> Void = { _ in }
+        var ask: (Int?) -> Void = { _ in }
 
         init(galendar: Galendar) { self.galendar = galendar }
 
         func calendarView(_ view: UICalendarView, decorationFor day: DateComponents) -> UICalendarView.Decoration? {
-            guard let number = view.calendar.date(from: day).map(galendar.number), number <= galendar.today else { return nil }
+            guard let number = view.calendar.date(from: day).map(galendar.number) else { return nil }
             return .customView { [galendar] in
                 let drop = UIHostingConfiguration { FillingDrop(galendar: galendar, day: number) }.margins(.all, 0).makeContentView()
                 drop.isUserInteractionEnabled = false
@@ -189,7 +220,24 @@ private struct DropCalendar: UIViewRepresentable {
             }
         }
 
-        func multiDateSelection(_ selection: UICalendarSelectionMultiDate, didSelectDate: DateComponents) { mark(Set(selection.selectedDates)) }
+        func calendarView(_ view: UICalendarView, didChangeVisibleDateComponentsFrom previous: DateComponents) { ask(nil) }
+
+        /// The number of a day that has yet to come.
+        private func ahead(_ day: DateComponents) -> Int? {
+            Calendar.autoupdatingCurrent.date(from: day).map(galendar.number).flatMap { $0 > galendar.today ? $0 : nil }
+        }
+
+        func multiDateSelection(_ selection: UICalendarSelectionMultiDate, canSelectDate day: DateComponents) -> Bool {
+            ahead(day).map { galendar.ink(on: $0) > 0 } ?? true
+        }
+
+        func multiDateSelection(_ selection: UICalendarSelectionMultiDate, didSelectDate day: DateComponents) {
+            guard let ahead = ahead(day) else { return mark(Set(selection.selectedDates)) }
+            // It can't be logged yet.
+            selection.setSelectedDates(selection.selectedDates.filter { self.ahead($0) == nil }, animated: false)
+            ask(ahead)
+        }
+
         func multiDateSelection(_ selection: UICalendarSelectionMultiDate, didDeselectDate: DateComponents) { mark(Set(selection.selectedDates)) }
     }
 }
@@ -201,8 +249,9 @@ private struct FillingDrop: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let isLogged = galendar.days.contains(day)
-        InkDrop(level: 0)
+        let isLogged = galendar.days.contains(day), ink = galendar.ink(on: day)
+        InkDrop(level: isLogged ? 0 : ink)
+            .opacity(day > galendar.today && ink == 0 ? 0 : 1)
             .overlay { InkDrop(level: 1).mask(alignment: .bottom) { Rectangle().scaleEffect(y: isLogged ? 1 : 0, anchor: .bottom) } }
             .frame(height: 16)    // a little more is cut off
             .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: isLogged)
