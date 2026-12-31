@@ -16,6 +16,8 @@ struct WeekReel: View, Equatable {
     let nudged: Bool
     /// To another week.
     let turn: (Int) -> Void
+    /// To this far between two weeks, and whether it rests there.
+    let swiped: (Double, Bool) -> Void
     let open: (DayBucket) -> Void
     /// Back to the days.
     let leave: () -> Void
@@ -47,6 +49,7 @@ struct WeekReel: View, Equatable {
                     }
                 }
                 .scrollTargetLayout()
+                .background { PageReader { swiped(Double(store.weekIndices.lowerBound) + $0, $1) } }
                 .background { SwipeReader(edge: .trailing, action: leave) }
                 .background { SwipeReader(edge: .leading, action: stray) }
                 // Up a little and back, so that the next week looks in.

@@ -44,6 +44,8 @@ struct AgendaView: View {
     @State private var strayed = 0
     /// How many of those have been answered.
     @State private var answered = 0
+    /// The day a swipe through the weeks set out from, while it goes on.
+    @State private var swipedFrom: Int?
 
     init(store: CalendarStore) {
         self.store = store
@@ -51,6 +53,11 @@ struct AgendaView: View {
     }
 
     private var todayIndex: Int { store.dayIndex(for: store.today) }
+    /// The day the knob stops at for a week. Back in the one a swipe began in, that is where it was.
+    private func day(inSwiped week: Int) -> Int {
+        if let swipedFrom, store.weekIndex(for: store.date(at: swipedFrom)) == week { return swipedFrom }
+        return store.mainDay(inWeek: week, showsWeekend: weekendIsOut)
+    }
     private var topWeek: Int { store.weekIndex(for: store.date(at: reel.topDay)) }
     private var isOnToday: Bool {
         guard !reel.isRunning else { return false }    // the page has yet to follow
@@ -76,7 +83,18 @@ struct AgendaView: View {
                     WeekReel(store: store, week: week, showsWeekend: weekendIsOut, showsList: showsWeekList, homing: homing, picked: picked, nudged: nudge == .week, turn: { week in
                         Nudge.week.learnt()
                         if nudge == .week { nudge = nil }
-                        reel.move(to: Double(store.mainDay(inWeek: week, showsWeekend: weekendIsOut)))
+                        reel.move(to: Double(day(inSwiped: week)))
+                    }, swiped: { place, isAtRest in
+                        let week = Int(place.rounded(.down))
+                        if isAtRest {
+                            // The page may not have said yet that it is another, and the knob would go back.
+                            if place == place.rounded(), week != topWeek { reel.move(to: Double(day(inSwiped: week))) }
+                            swipedFrom = nil
+                            return reel.follow(swipe: nil)
+                        }
+                        if swipedFrom == nil { swipedFrom = reel.topDay }
+                        let from = Double(day(inSwiped: week)), to = Double(day(inSwiped: week + 1))
+                        reel.follow(swipe: from + (to - from) * (place - Double(week)))
                     }, open: { day in
                         reel.move(to: Double(store.dayIndex(for: day.date)))
                         showsWeek = false

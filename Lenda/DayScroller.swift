@@ -59,6 +59,12 @@ final class Reel {
         move(to: dialDay == topDay ? track.rest(near: position) : Double(dialDay))
     }
 
+    /// Keeps the knob with a page of weeks under a finger, which is between days. Nil once that rests.
+    /// A knob that is being turned, or still runs, goes its own way.
+    func follow(swipe day: Double?) {
+        if !isHeld, !isRunning { dialled = day.map(track.clamp) }
+    }
+
     /// Lets the wheel run by itself. The page turns when it has come to rest.
     func run(_ coast: Coast) {
         stopWheel()
@@ -222,6 +228,47 @@ struct SwipeReader: UIViewRepresentable {
             while let next = view, !(next is UIScrollView) { view = next.superview }
             view?.addGestureRecognizer(swipe)    // moves it, if it was on another
             (view as? UIScrollView)?.scrollsToTop = false    // the top is ten years ago
+        }
+    }
+}
+
+/// Tells how far the pages it lies in were swiped, in pages, and whether they have come to rest.
+/// Says nothing when they move by themselves.
+struct PageReader: UIViewRepresentable {
+    let swiped: (_ page: Double, _ isAtRest: Bool) -> Void
+
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ view: Probe, context: Context) { view.swiped = swiped }
+
+    final class Probe: UIView {
+        var swiped: ((Double, Bool) -> Void)?
+        private var offset: NSKeyValueObservation?
+        private weak var pages: UIScrollView?
+        private var isSwiping = false
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var view = superview
+            while let next = view, !(next is UIScrollView) { view = next.superview }
+            pages?.panGestureRecognizer.removeTarget(self, action: #selector(lifted))
+            pages = window == nil ? nil : view as? UIScrollView
+            offset = pages?.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.moved() } }
+            pages?.panGestureRecognizer.addTarget(self, action: #selector(lifted))
+        }
+
+        /// It may be right on a page, and move no more.
+        @objc private func lifted(_ pan: UIPanGestureRecognizer) {
+            if isSwiping, [.ended, .cancelled].contains(pan.state) { moved() }
+        }
+
+        private func moved() {
+            guard let pages, pages.bounds.height > 0 else { return }
+            let isTouched = pages.isTracking && ![.ended, .cancelled].contains(pages.panGestureRecognizer.state)
+            let page = pages.contentOffset.y / pages.bounds.height
+            let isOnPage = abs(page - page.rounded()) * pages.bounds.height < 0.5
+            guard isSwiping || isTouched || pages.isDecelerating else { return }
+            isSwiping = isTouched || pages.isDecelerating && !isOnPage
+            swiped?(isOnPage ? page.rounded() : page, !isSwiping)
         }
     }
 }

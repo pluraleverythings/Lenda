@@ -61,6 +61,44 @@ final class AgendaTests: XCTestCase {
         XCTAssertNotEqual(picture(), before)
     }
 
+    /// A swipe through weeks takes the knob along, and nothing else that moves them does.
+    func test_pages_tellHowFarTheyWereSwiped() async throws {
+        final class Pages: UIScrollView {
+            var isSwiped = false
+            override var isDecelerating: Bool { isSwiped }
+        }
+        let pages = Pages(frame: CGRect(x: 0, y: 0, width: 100, height: 200)), probe = PageReader.Probe()
+        pages.contentSize.height = 1000
+        pages.addSubview(probe)
+        window = UIWindow(frame: pages.frame)
+        window.addSubview(pages)
+        var told: [String] = []
+        probe.swiped = { told.append("\($0) \($1)") }
+        pages.contentOffset.y = 200
+        XCTAssertEqual(told, [], "moved by itself")
+        pages.isSwiped = true
+        for y in [250, 300, 400.2] { pages.contentOffset.y = y }
+        XCTAssertEqual(told, ["1.25 false", "1.5 false", "2.0 true"])
+        pages.contentOffset.y = 500
+        pages.isSwiped = false
+        pages.contentOffset.y = 0
+        XCTAssertEqual(told.suffix(2), ["2.5 false", "0.0 true"], "sent elsewhere on its way")
+    }
+
+    func test_theKnob_goesAlongWithASwipe_unlessItIsTurned() {
+        let reel = Reel(position: 3, range: -70...70)
+        reel.follow(swipe: 5.5)
+        XCTAssertEqual(reel.dial, 5.5)
+        XCTAssertEqual(reel.position, 3, "the page is still where it was")
+        reel.move(to: 7)
+        XCTAssertEqual(reel.dial, 5.5, "no jump when another week takes over")
+        reel.follow(swipe: nil)
+        XCTAssertEqual(reel.dial, 7)
+        reel.isHeld = true
+        reel.follow(swipe: 9)
+        XCTAssertEqual(reel.dial, 7)
+    }
+
     func test_thePageIsFeltUpToTheKnob() async throws {
         _ = try await hostPlanner()
         // Where the knob reaches only once it is large. Lower down is the key for the calendars.
