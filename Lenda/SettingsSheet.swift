@@ -57,6 +57,7 @@ struct SettingsSheet: View {
                 }
                 Toggle(isOn: $store.showsDeclined) {
                     Text("Show declined events").font(DR.type(.body)).foregroundStyle(DR.ink)
+                    Text("Outlook deletes them, unless it is set to save them.").font(DR.type(.caption)).foregroundStyle(DR.inkSecondary)
                 }
                 .tint(DR.accentKey)
                 VStack(alignment: .leading, spacing: 4) {

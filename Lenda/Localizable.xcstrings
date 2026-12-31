@@ -1291,6 +1291,16 @@
         }
       }
     },
+    "Outlook deletes them, unless it is set to save them." : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outlook li elimina, a meno che non sia impostato per salvarli."
+          }
+        }
+      }
+    },
     "Overlapping, at %@, %@." : {
       "localizations" : {
         "it" : {
