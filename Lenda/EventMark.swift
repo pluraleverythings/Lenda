@@ -31,10 +31,10 @@ extension GraphicsContext {
     /// An event as a band on a dial.
     func fill(_ band: CGRect, as event: DayEvent, isOver: Bool) {
         let color = event.color.opacity(isOver ? 0.5 : 1)
-        guard event.isUnsure || event.isDeclined else { return fill(Path(band), with: .color(color)) }
-        let edge: CGFloat = event.isDeclined ? 1 : 1.5
         // What was declined hides nothing.
         if !event.isDeclined { fill(Path(band), with: .color(DR.key)) }
+        guard event.isUnsure || event.isDeclined else { return fill(Path(band), with: .color(color)) }
+        let edge: CGFloat = event.isDeclined ? 1 : 1.5
         stroke(Path(band.insetBy(dx: edge / 2, dy: min(edge, band.height) / 2)), with: .color(color),
                style: StrokeStyle(lineWidth: min(edge, band.height), dash: event.answer == .maybe ? EventBar.dash : []))
     }

@@ -60,6 +60,12 @@ final class WeekTests: XCTestCase {
 
     func testTitlesBreakBetweenWords_andAreCutOffOnTheLastLine() throws {
         func lines(_ title: String, _ most: Int, _ letters: CGFloat) -> [String] { title.lines(most, width: letters) { CGFloat($0.count) } }
+        func isLegible(_ lines: String..., letters: CGFloat) -> Bool { lines.isLegible(width: letters) { CGFloat($0.count) } }
+        XCTAssertFalse(isLegible("Lunch", letters: 4), "Lun…")
+        XCTAssertTrue(isLegible("Lunches", letters: 5), "Lunc…")
+        XCTAssertFalse(isLegible("1:1 with Ana", letters: 5), "1:1 …")
+        XCTAssertTrue(isLegible("Gym", letters: 3), "short, but whole")
+        XCTAssertTrue(isLegible("Lunch", "at Rosa's", letters: 5), "enough on the first line")
         XCTAssertEqual(lines("Lunch at Rosa's", 3, 8), ["Lunch at", "Rosa's"])
         XCTAssertEqual(lines("Lunch at Rosa's place", 2, 8), ["Lunch at", "Rosa's place"])
         XCTAssertEqual(lines("Lunch at Rosa's", 1, 5), ["Lunch at Rosa's"])

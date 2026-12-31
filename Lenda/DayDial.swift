@@ -44,10 +44,12 @@ struct DayDial: View, Equatable {
             dial.clip(to: Path(roundedRect: track, cornerRadius: 1 + 4 * CGFloat(size)))
             // On the thin line there is less of it to see.
             let pale = contrast == .increased ? 0.6 : 0.6 - 0.25 * size, solid = contrast == .increased ? 1 : 1 - 0.15 * size
-            dial.fill(Path(track), with: .color(DR.rule.opacity(pale)))
-            var open = dial
-            open.clip(to: Path(CGRect(x: 0, y: y(now), width: canvas.width, height: canvas.height)))
-            open.fill(Path(track), with: .color(DR.rule.opacity(solid)))
+            func ground(_ room: CGRect) {
+                dial.fill(Path(room), with: .color(DR.rule.opacity(pale)))
+                let open = room.intersection(CGRect(x: 0, y: y(now), width: canvas.width, height: canvas.height))
+                if !open.isEmpty { dial.fill(Path(open), with: .color(DR.rule.opacity(solid))) }
+            }
+            ground(track)
 
             if size > 0 {
                 // Through to the dial before, if there is one, so that a row of them is one grid.
@@ -61,8 +63,14 @@ struct DayDial: View, Equatable {
             let bands = Self.bands(of: day, on: strip, in: track)
             for (event, band) in bands {
                 let isOver = event.isOver(at: now)
-                // A light edge sets bands off from the scale and from each other.
-                if !event.isDeclined { dial.fill(Path(band.insetBy(dx: -CGFloat(size), dy: -CGFloat(size))), with: .color(DR.key)) }
+                // A gap sets bands off from each other. What was declined hides nothing.
+                if !event.isDeclined {
+                    let room = band.insetBy(dx: -CGFloat(size), dy: -CGFloat(size))
+                    dial.blendMode = .clear
+                    dial.fill(Path(room), with: .color(.black))
+                    dial.blendMode = .normal
+                    ground(room.intersection(track))
+                }
                 dial.fill(band, as: event, isOver: isOver)
             }
 
@@ -137,7 +145,8 @@ extension DayDial {
 
 extension GraphicsContext {
     /// Over as many whole lines as there is room for, or not at all. The margin on the left is
-    /// always there, to line up with what is above. The others give way to the words.
+    /// always there, to line up with what is above. The others give way to the words. Cut off after
+    /// less than four letters, it would say nothing.
     func write(_ title: String, _ size: CGFloat, in room: CGRect, margin: CGFloat = 0, _ ink: Color, isCrossedOut: Bool = false) {
         func text(_ words: String) -> ResolvedText { resolve(Text(words).font(DR.small(size)).kerning(-0.1).strikethrough(isCrossedOut).foregroundStyle(ink)) }
         func measure(_ words: String) -> CGSize { text(words).measure(in: CGSize(width: 10_000, height: 10_000)) }
@@ -145,10 +154,22 @@ extension GraphicsContext {
         // The letters themselves are lower than their line.
         guard line > 0, line * 0.8 <= room.height - 1 else { return }
         let lines = title.lines(max(1, Int((room.height - 1 + line * 0.15) / line)), width: width) { measure($0).width }
+        guard lines.isLegible(width: width, measure: { measure($0).width }) else { return }
         let top = room.minY + min(margin, (room.height - CGFloat(lines.count) * line) / 2)
         for (index, words) in lines.enumerated() {
             draw(text(words), in: CGRect(x: room.minX + margin, y: top + CGFloat(index) * line, width: width, height: line + 0.5))
         }
+    }
+}
+
+extension [String] {
+    /// Whether these lines are whole, or show four letters at least before they are cut off.
+    func isLegible(width: CGFloat, measure: (String) -> CGFloat) -> Bool {
+        guard contains(where: { measure($0) > width }) else { return true }
+        let seen = map { line in
+            measure(line) <= width ? line : String(line.prefix((0..<line.count).last { measure(line.prefix($0) + "…") <= width } ?? 0))
+        }
+        return seen.joined().count { $0.isLetter || $0.isNumber } >= 4
     }
 }
 
