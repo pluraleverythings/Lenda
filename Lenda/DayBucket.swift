@@ -4,7 +4,7 @@ import SwiftUI
 struct DayBucket: Identifiable, Equatable {
     let interval: DateInterval
     let allDayEvents: [DayEvent]
-    let timedEvents: [DayEvent]
+    private(set) var timedEvents: [DayEvent]
 
     var id: Date { interval.start }
     var date: Date { interval.start }
@@ -12,6 +12,13 @@ struct DayBucket: Identifiable, Equatable {
     /// What takes time: also something with hours that runs right through the day, but not a
     /// birthday or someone's holiday, something to do, or what was declined.
     var busy: [DayEvent] { events.filter { !$0.isAllDay && $0.takesTime } }
+
+    /// Without what goes on for days, though that has hours too.
+    var withoutTravels: DayBucket {
+        var day = self
+        day.timedEvents.removeAll(where: Month.isBand)
+        return day
+    }
 
     /// What each calendar takes of an eight-hour day, always in the same order. At most 1
     /// together.

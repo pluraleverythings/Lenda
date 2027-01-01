@@ -63,11 +63,18 @@ beside them, with the year in the corner.
   next event on a key of its own, and has each event under its first day, with an arrow on a
   later day that has nothing else. Press **week** again to hide Saturday and Sunday; it then
   counts what is on them.
+- **A month on one page.** The **month** key shows every day as a small dial, with morning at the top, a line at noon and
+  the same hours for the whole month. Travels and days off run across the days they take, from the
+  hour they start to the hour they end, and go on in the next week. Events are colour at their time. Scroll down for the next
+  month, swipe right for the week, rest a finger on an event for its name or to move it to another day.
+- **Tap a day in the month and it grows out of its place,** its small dial into the large one, with everything the day view
+  can do. Turn the knob and it shows another day. Pull it down, or tap beside it, and it goes back to where it came from.
 - **A key for calendars** beside the knob, with a lamp that is lit while the one it names is
   showing. Tap to show or hide it. Hold it for all of them; it then takes the name of the last
   one you switched.
-- **What doesn't show is pointed out.** That weeks go on below, and what holding + and the calendar key does, is said now
-  and then, until you've done it once or seen it three times. A swipe to the left in the week also gets the next week to look in.
+- **What doesn't show is pointed out.** The first time you look at a page, the real controls move and say what they can do: the knob swells
+  a little, the week key dips, the next week or month looks in. Two at a time at most, gone at the first touch, and each is only said until you've
+  done it once or seen it three times. Settings can show them again. A swipe to the left in the week or month also gets the next one to look in.
 - **Scroll to change focus.** Days grow as they reach the top. Tap a day to bring it there. Tap the month to pick a date.
   The lamp beside the date on the knob is lit when you're on today.
 - **Times you can scan.** Hour large, minutes small, and no minutes on the hour. In a

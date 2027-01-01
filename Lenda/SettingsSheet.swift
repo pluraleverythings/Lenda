@@ -2,6 +2,8 @@ import SwiftUI
 
 struct SettingsSheet: View {
     @ObservedObject var store: CalendarStore
+    /// From the start.
+    let showHints: () -> Void
     /// They were asked for, and iOS or the person said no.
     @State private var isRefused = false
     @State private var hasOutlook = false
@@ -81,6 +83,13 @@ struct SettingsSheet: View {
                     Text("Siri").font(DR.type(.subheadline)).foregroundStyle(DR.inkSecondary)
                         .accessibilityAddTraits(.isHeader)
                     Text("“Tell me about my day in Lancetta.”").font(DR.type(.body)).foregroundStyle(DR.ink)
+                }
+                Button {
+                    showHints()
+                    dismiss()
+                } label: {
+                    Text("Show the hints again").font(DR.type(.body, .medium)).foregroundStyle(DR.accentInk)
+                        .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 HStack(spacing: 24) {
                     ForEach([(Text("Privacy policy"), "privacy.md"), (Text("Support"), "support.md")], id: \.1) { name, page in

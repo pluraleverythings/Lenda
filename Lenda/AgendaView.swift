@@ -1,6 +1,11 @@
 import SwiftUI
 
-/// The whole app: one line of header, then the days from the one in focus down, or a week.
+/// What the page shows, in the order of the keys for it.
+enum AgendaPage: String, CaseIterable {
+    case day, week, month
+}
+
+/// The whole app: one line of header, then the days from the one in focus down, a week or a month.
 /// The year is on a knob in the corner, with the keys beside it.
 struct AgendaView: View {
     @ObservedObject var store: CalendarStore
@@ -8,14 +13,20 @@ struct AgendaView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("showsWeek") private var showsWeek = false
+    @AppStorage("page") private var chosenPage: AgendaPage?
+    /// Where version 1.1, which only knew two, was left.
+    @AppStorage("showsWeek") private var startsWithWeek = false
     @AppStorage("showsWeekend") private var showsWeekend = true
     @AppStorage("showsWeekList") private var showsWeekList = false
-    /// The week made ready while the days show.
+    /// A day lies open over the month.
+    @State private var opensDay = false
+    /// The month kept ready once it has been seen.
+    @State private var restingMonth: Int?
+    /// The week made ready while another page shows.
     @State private var restingWeek: Int?
-    /// Follows `showsWeek` a moment later, because telling every page takes a while.
+    /// Follows `page` a moment later, because telling every page takes a while.
     @State private var weekIsInSight = false
-    /// Set once the days have slid out for the week.
+    /// Set once the days have slid out for another page.
     @State private var daysAreOut = false
     /// Counts the times the week's list was sent back to now.
     @State private var homing = 0
@@ -40,11 +51,19 @@ struct AgendaView: View {
     @Namespace private var headerSpace
     /// What is being pointed out.
     @State private var nudge: Nudge?
-    /// Counts the times a week was swiped the wrong way.
+    /// What was, since the app was opened.
+    @State private var said: Set<Nudge> = []
+    /// Whether something was, or the app has yet to come to rest for it.
+    @State private var pointing: Bool?
+    /// Counts the touches meanwhile, which put it off or put an end to it.
+    @State private var touches = 0
+    /// How many of them were acted on.
+    @State private var felt = 0
+    /// Counts the times a week or a month was swiped the wrong way.
     @State private var strayed = 0
     /// How many of those have been answered.
     @State private var answered = 0
-    /// The day a swipe through the weeks set out from, while it goes on.
+    /// The day a swipe through the weeks or months set out from, while it goes on.
     @State private var swipedFrom: Int?
 
     init(store: CalendarStore) {
@@ -58,9 +77,18 @@ struct AgendaView: View {
         if let swipedFrom, store.weekIndex(for: store.date(at: swipedFrom)) == week { return swipedFrom }
         return store.mainDay(inWeek: week, showsWeekend: weekendIsOut)
     }
+    private func day(inSwipedMonth month: Int) -> Int {
+        if let swipedFrom, store.monthIndex(for: store.date(at: swipedFrom)) == month { return swipedFrom }
+        return store.mainDay(inMonth: month)
+    }
+    private var page: AgendaPage { chosenPage ?? (startsWithWeek ? .week : .day) }
+    private var showsWeek: Bool { page == .week }
+    private var showsMonth: Bool { page == .month }
     private var topWeek: Int { store.weekIndex(for: store.date(at: reel.topDay)) }
+    private var topMonth: Int { store.monthIndex(for: store.date(at: reel.topDay)) }
     private var isOnToday: Bool {
         guard !reel.isRunning else { return false }    // the page has yet to follow
+        if showsMonth { return topMonth == store.monthIndex(for: store.today) && (!opensDay || reel.topDay == todayIndex) }
         guard showsWeek else { return abs(reel.position - Double(todayIndex)) < 0.1 }
         return topWeek == store.weekIndex(for: store.today) && (weekendIsOut || !store.calendar.isDateInWeekend(store.today))
     }
@@ -69,86 +97,14 @@ struct AgendaView: View {
         showsWeekend || (draft != nil && turnedTo.map { store.calendar.isDateInWeekend(store.date(at: $0)) } == true)
     }
 
+    // In three steps, or it is more than the compiler can work out at once.
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            // Both stay, one of them out of sight: building either takes long enough to feel.
-            ZStack {
-                // On its way out it still has something to show.
-                DayScroller(reel: reel, isShown: search == nil && !(showsWeek && daysAreOut), swiped: { showsWeek = true }) { DayReel(store: store, reel: reel).environmentObject(store) }    // it is hosted apart
-                    .ignoresSafeArea(edges: .bottom)
-                    .shown(!showsWeek, from: .leading)
-                    .shown(search == nil)
-                if let week = showsWeek || daysAreOut ? topWeek : restingWeek {
-                    WeekReel(store: store, week: week, showsWeekend: weekendIsOut, showsList: showsWeekList, homing: homing, picked: picked, nudged: nudge == .week, turn: { week in
-                        Nudge.week.learnt()
-                        if nudge == .week { nudge = nil }
-                        reel.move(to: Double(day(inSwiped: week)))
-                    }, swiped: { place, isAtRest in
-                        let week = Int(place.rounded(.down))
-                        if isAtRest {
-                            // The page may not have said yet that it is another, and the knob would go back.
-                            if place == place.rounded(), week != topWeek { reel.move(to: Double(day(inSwiped: week))) }
-                            swipedFrom = nil
-                            return reel.follow(swipe: nil)
-                        }
-                        if swipedFrom == nil { swipedFrom = reel.topDay }
-                        let from = Double(day(inSwiped: week)), to = Double(day(inSwiped: week + 1))
-                        reel.follow(swipe: from + (to - from) * (place - Double(week)))
-                    }, open: { day in
-                        reel.move(to: Double(store.dayIndex(for: day.date)))
-                        showsWeek = false
-                    }, leave: { showsWeek = false }, stray: { strayed += 1 })
-                    .equatable()    // or it is worked out again for every step of a scroll
-                    .environment(\.isInSight, weekIsInSight)
-                    .environmentObject(store)
-                    .shown(showsWeek, from: .trailing)
-                    .shown(search == nil)
-                }
-                if let search {
-                    SearchResults(store: store, search: search) { date in
-                        closeSearch()
-                        bringOutWeekend(for: date)
-                        if showsWeek { picked = date }
-                        show(date)
-                    }
-                    .id(ObjectIdentifier(search))    // opened again while closing, it is another one
-                }
-            }
-            .task(id: picked) {
-                try? await Task.sleep(for: .seconds(1))    // longer than turning to its week takes
-                if !Task.isCancelled { picked = nil }
-            }
-            .task(id: [showsWeek, search == nil]) {
-                try? await Task.sleep(for: .seconds(0.3))    // as long as the slide takes
-                guard !Task.isCancelled else { return }
-                weekIsInSight = showsWeek && search == nil
-                daysAreOut = showsWeek
-                if !showsWeek { homing += 1 }    // out of sight, ready for next time
-            }
-            .onChange(of: scenePhase) { old, _ in if old == .background { homing += 1 } }
-            // The week out of sight follows once the days have come to rest, or it would hold them up.
-            .task(id: reel.topDay) {
-                try? await Task.sleep(for: .seconds(0.5))
-                if !Task.isCancelled { restingWeek = topWeek }
-            }
-        }
-        .overlay { addBar.frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard) }    // fills it, or the keyboard still lifts it
-        .task(id: NudgeTime(isQuiet: isQuiet, showsWeek: showsWeek, strayed: strayed)) { await point() }
-        .overlay { knob }    // enlarged, it lies over the keys
-        .overlay(alignment: .bottom) {
-            if let draft {
-                EventComposer(store: store, draft: draft) { self.draft = nil }
-                    .id(ObjectIdentifier(draft))
-                    .transition(reduceMotion ? .opacity : AnyTransition(OutOfAddKey()))
-                    .onReceive(draft.objectWillChange.receive(on: RunLoop.main)) { turn(to: draft) }
-            }
-        }
+        covered
         .animation(.snappy(duration: 0.25), value: draft == nil)
         .overlay { flying }
         .overlay { if let draft { ListeningGlow(voice: draft.voice) } }
         .accessibilityElement(children: .contain)    // or not hiding it would show what is hidden in it
-        .accessibilityAction(.escape) { if search != nil { closeSearch() } }
+        .accessibilityAction(.escape) { if search != nil { closeSearch() } else if opensDay { opensDay = false } }
         .accessibilityHidden(showsSettings)
         // The page stays bright beside its settings, but only to look at. A tap on it closes them.
         .overlay {
@@ -174,7 +130,7 @@ struct AgendaView: View {
             try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { await store.readInvitations() }
         }
-        .sheet(isPresented: $showsSettings) { SettingsSheet(store: store) }
+        .sheet(isPresented: $showsSettings) { SettingsSheet(store: store) { Nudge.startOver(); said = [] } }
         .modifier(MoveQuestion(store: store))
         // The index, not the date: a new time zone gives the same day another midnight.
         .onChange(of: todayIndex) { old, new in
@@ -185,36 +141,192 @@ struct AgendaView: View {
             homing += 1
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: reel.isZoomed) { _, isZoomed in isZoomed }
+        .onChange(of: reel.isZoomed) { Nudge.dial.learnt() }
+    }
+
+    /// The pages with what lies over them.
+    private var covered: some View {
+        pages
+        .overlay { addBar.frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard) }    // fills it, or the keyboard still lifts it
+        .task(id: NudgeTime(isQuiet: isQuiet, page: page, strayed: strayed, touches: touches)) { await point() }
+        // The first touch has done with the hints, and does what it came for.
+        .background { TouchWatcher { _, _ in if pointing != nil { touches += 1 } }.allowsHitTesting(false) }
+        .overlay { knob }    // enlarged, it lies over the keys
+        .overlay(alignment: .bottom) {
+            if let draft {
+                EventComposer(store: store, draft: draft) { self.draft = nil }
+                    .id(ObjectIdentifier(draft))
+                    .transition(reduceMotion ? .opacity : AnyTransition(OutOfAddKey()))
+                    .onReceive(draft.objectWillChange.receive(on: RunLoop.main)) { turn(to: draft) }
+            }
+        }
+    }
+
+    private var pages: some View {
+        VStack(spacing: 0) {
+            header
+            // Both stay, one of them out of sight: building either takes long enough to feel.
+            ZStack {
+                days
+                week
+                month
+                if let search {
+                    SearchResults(store: store, search: search) { date in
+                        closeSearch()
+                        bringOutWeekend(for: date)
+                        if showsWeek { picked = date }
+                        show(date)
+                        if showsMonth { opensDay = true }
+                    }
+                    .id(ObjectIdentifier(search))    // opened again while closing, it is another one
+                }
+            }
+            .task(id: picked) {
+                try? await Task.sleep(for: .seconds(1))    // longer than turning to its week takes
+                if !Task.isCancelled { picked = nil }
+            }
+            .task(id: Sight(page: page, isSearching: search != nil)) {
+                try? await Task.sleep(for: .seconds(0.3))    // as long as the slide takes
+                guard !Task.isCancelled else { return }
+                weekIsInSight = showsWeek && search == nil
+                daysAreOut = page != .day
+                if showsMonth { restingMonth = topMonth }
+                if !showsWeek { homing += 1 }    // out of sight, ready for next time
+            }
+            .onChange(of: scenePhase) { old, _ in if old == .background { homing += 1 } }
+            // The pages out of sight follow once the days have come to rest, or it would hold them up.
+            .task(id: reel.topDay) {
+                try? await Task.sleep(for: .seconds(0.5))
+                guard !Task.isCancelled else { return }
+                restingWeek = topWeek
+                if restingMonth != nil { restingMonth = topMonth }
+            }
+        }
+    }
+
+    // MARK: - Pages
+
+    private var days: some View {
+        // On its way out it still has something to show.
+        DayScroller(reel: reel, isShown: search == nil && !(page != .day && daysAreOut), swiped: { turn(to: .week) }) { DayReel(store: store, reel: reel).environmentObject(store) }    // it is hosted apart
+            .ignoresSafeArea(edges: .bottom)
+            .shown(page == .day, from: .leading)
+            .shown(search == nil)
+    }
+
+    @ViewBuilder
+    private var week: some View {
+        if let week = showsWeek || (daysAreOut && !showsMonth) ? topWeek : restingWeek {
+            WeekReel(store: store, week: week, showsWeekend: weekendIsOut, showsList: showsWeekList, homing: homing, picked: picked, nudged: nudge == .week, turn: { week in
+                Nudge.week.learnt()
+                if nudge == .week { nudge = nil }
+                reel.move(to: Double(day(inSwiped: week)))
+            }, swiped: { place, isAtRest in
+                follow(place, isAtRest: isAtRest, top: topWeek, day: day(inSwiped:))
+            }, open: { day in
+                reel.move(to: Double(store.dayIndex(for: day.date)))
+                turn(to: .day)
+            }, leave: { turn(to: .day) }, stray: { strayed += 1 })
+            .equatable()    // or it is worked out again for every step of a scroll
+            .environment(\.isInSight, weekIsInSight)
+            .environmentObject(store)
+            .shown(showsWeek, from: showsMonth ? .leading : .trailing)
+            .shown(search == nil)
+        }
+    }
+
+    @ViewBuilder
+    private var month: some View {
+        if let month = showsMonth ? topMonth : restingMonth {
+            MonthReel(store: store, reel: reel, month: month, isOpen: opensDay, nudged: nudge == .month, turn: { month in
+                Nudge.month.learnt()
+                reel.move(to: Double(day(inSwipedMonth: month)))
+            }, swiped: { place, isAtRest in
+                follow(place, isAtRest: isAtRest, top: topMonth, day: day(inSwipedMonth:))
+            }, open: { day in
+                reel.move(to: Double(store.dayIndex(for: day.date)))
+                opensDay = true
+            }, close: { opensDay = false }, leave: { turn(to: .week) }, stray: { strayed += 1 })
+            .equatable()
+            .environment(\.isInSight, showsMonth && search == nil)
+            .environmentObject(store)
+            .shown(showsMonth, from: .trailing)
+            .shown(search == nil)
+        }
     }
 
     // MARK: - Pointing out
 
-    private struct NudgeTime: Equatable { let isQuiet, showsWeek: Bool; let strayed: Int }
+    private struct Sight: Equatable { let page: AgendaPage; let isSearching: Bool }
+    private struct NudgeTime: Equatable { let isQuiet: Bool; let page: AgendaPage; let strayed, touches: Int }
 
     /// With nothing going on that words would get in the way of.
     private var isQuiet: Bool {
-        draft == nil && search == nil && store.lastChange == nil && store.opened == nil && !reel.isZoomed && !showsSettings && !showsInvitations && !pickingDate && !showsMonths && scenePhase == .active
+        draft == nil && search == nil && store.lastChange == nil && store.opened == nil && !opensDay && !reel.isZoomed && !showsSettings && !showsInvitations && !pickingDate && !showsMonths && scenePhase == .active
     }
 
-    /// One thing each time the app comes to rest, or at once what a swipe the wrong way was after.
+    /// Up to two things once the app comes to rest, as long as they are new, or at once what a swipe
+    /// the wrong way was after.
     private func point() async {
-        let hasStrayed = strayed != answered
+        let hasStrayed = strayed != answered, isOver = touches != felt && pointing == true
         answered = strayed
-        nudge = nil
-        guard isQuiet, !UIAccessibility.isVoiceOverRunning else { return }
+        felt = touches
+        (nudge, pointing) = (nil, nil)
+        func upNext() -> Nudge? {
+            // In large type the keys are a menu, which says it all.
+            Nudge.next(on: page, speaks: VoiceInput.isSupported, besides: typeSize.isAccessibilitySize ? said.union([.weekend]) : said)
+        }
+        guard isQuiet, hasStrayed || (!isOver && upNext() != nil), !UIAccessibility.isVoiceOverRunning else { return }
+        pointing = false
         try? await Task.sleep(for: .seconds(hasStrayed ? 0.05 : 2))    // a moment, to start over if it was showing
-        guard !Task.isCancelled, let next = hasStrayed ? .week : Nudge.next(inWeek: showsWeek, speaks: VoiceInput.isSupported) else { return }
-        nudge = next
-        next.said()
-        try? await Task.sleep(for: .seconds(4))
-        if !Task.isCancelled { nudge = nil }
+        defer { if !Task.isCancelled { pointing = nil } }
+        // It may be carrying an event, which would land elsewhere when the page moves.
+        while TouchWatcher.isTouched, !hasStrayed, !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
+        for turn in 0..<2 {
+            guard !Task.isCancelled,
+                  let next = hasStrayed ? (showsMonth ? .month : .week) : upNext(),
+                  turn == 0 || (!hasStrayed && next.count() == 0) else { return }
+            (nudge, pointing) = (next, true)
+            said.insert(next)
+            try? await Task.sleep(for: .seconds(1))
+            if Task.isCancelled { return }
+            next.said()    // one that was cut short doesn't count
+            try? await Task.sleep(for: .seconds(reduceMotion ? 5 : 3))    // the words alone take longer
+            if Task.isCancelled { return }
+            nudge = nil
+            try? await Task.sleep(for: .seconds(0.7))
+        }
+    }
+
+    // MARK: - Turning
+
+    private func turn(to next: AgendaPage) {
+        // They slide out as they were.
+        if next == .month { restingWeek = topWeek }
+        if showsMonth { restingMonth = topMonth }
+        opensDay = false
+        chosenPage = next
+    }
+
+    /// Takes the knob along with pages that are swiped.
+    private func follow(_ place: Double, isAtRest: Bool, top: Int, day: (Int) -> Int) {
+        let page = Int(place.rounded(.down))
+        if isAtRest {
+            // The page may not have said yet that it is another, and the knob would go back.
+            if place == place.rounded(), page != top { reel.move(to: Double(day(page))) }
+            swipedFrom = nil
+            return reel.follow(swipe: nil)
+        }
+        if swipedFrom == nil { swipedFrom = reel.topDay }
+        let from = Double(day(page)), to = Double(day(page + 1))
+        reel.follow(swipe: from + (to - from) * (place - Double(page)))
     }
 
     // MARK: - Adding
 
     /// The year in the corner under the thumb. Its cap has the key to add with and today's date.
     private var knob: some View {
-        YearKnob(store: store, reel: reel)
+        YearKnob(store: store, reel: reel, isNudged: nudge == .dial)
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
                     KnobCap(isZoomed: reel.isZoomed)
@@ -261,7 +373,7 @@ struct AgendaView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            ZStack { if let nudge { NudgeLabel(nudge: nudge).transition(.opacity) } }
+            ZStack { if let nudge, !nudge.isAbove { NudgeLabel(nudge: nudge).transition(.opacity) } }
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .offset(y: -36)
                 .animation(.easeOut(duration: 0.25), value: nudge)
@@ -339,9 +451,13 @@ struct AgendaView: View {
 
     /// Only to a dial that is in sight.
     private func takeOff(_ date: Date) {
-        let isInSight = showsWeek ? topWeek == store.weekIndex(for: date) : reel.topDay == store.dayIndex(for: date)
+        let isInSight = switch page {
+        case .week: topWeek == store.weekIndex(for: date)
+        case .month where !opensDay: topMonth == store.monthIndex(for: date)
+        default: reel.topDay == store.dayIndex(for: date)
+        }
         guard !reduceMotion, isInSight, let start = store.places[.panel], let color = store.outline?.color else { return }
-        flight = Flight(start: start, color: color, place: showsWeek ? .week : .day)
+        flight = Flight(start: start, color: color, place: showsWeek ? .week : showsMonth ? .month : .day)
         Task {
             try? await Task.sleep(for: .seconds(Flight.duration))
             if draft == nil { store.outline = nil }    // it has landed on its sketch
@@ -463,7 +579,7 @@ struct AgendaView: View {
                 pickedDate = store.date(at: reel.topDay)
                 pickingDate = true
             } label: {
-                MonthTitle(titles: { [title(short: false), title(short: true)] + (showsWeek ? [title(short: true, withYear: false)] : []) },
+                MonthTitle(titles: { [title(short: false), title(short: true), title(short: true, withYear: false)] },
                            spoken: { showsWeek ? weekSpan : title(short: false) })
             }
             .accessibilityHint("Choose a date to jump to")
@@ -472,6 +588,11 @@ struct AgendaView: View {
             Spacer(minLength: 0)
 
             viewSwitch.fixedSize()
+                .overlay(alignment: .bottomTrailing) {
+                    ZStack { if let nudge, nudge.isAbove { NudgeLabel(nudge: nudge).fixedSize().transition(.opacity) } }
+                        .offset(y: 30)
+                        .animation(.easeOut(duration: 0.25), value: nudge)
+                }
 
             // Where the lens lies, over the rest because it grows across it.
             Color.clear.frame(width: 44, height: 44)
@@ -487,6 +608,7 @@ struct AgendaView: View {
             .padding(.leading, -8).padding(.trailing, -12)    // the icon in line with the edge of the page
         }
         .shown(search == nil)
+        .zIndex(1)
         .matchedGeometryEffect(id: SearchPlace.line, in: headerSpace)
         .overlay {
             SearchBox(search: search, open: openSearch, close: closeSearch)
@@ -516,7 +638,8 @@ struct AgendaView: View {
     /// The month or, on a week across two, both. Its dates are printed right below.
     private func title(short: Bool, withYear: Bool = true) -> String {
         guard showsWeek else {
-            return store.date(at: reel.dialDay).formatted(.dateTime.month(short ? .abbreviated : .wide).year())
+            let month = Date.FormatStyle.dateTime.month(short ? .abbreviated : .wide)
+            return store.date(at: reel.dialDay).formatted(withYear ? month.year() : month)
         }
         guard let first = shownDays.first?.date, let last = shownDays.last?.date else { return "" }
         if store.calendar.isDate(first, equalTo: last, toGranularity: .month) {
@@ -537,59 +660,78 @@ struct AgendaView: View {
         return Date.IntervalFormatStyle().day().month(.abbreviated).year().format(first..<last)
     }
 
-    /// Two keys side by side, the one in use raised. Pressing "week" again shows or hides the
-    /// weekend. Large type has no room for the "day" that is on.
+    /// Keys side by side, the one in use raised. Pressing "week" again shows or hides the weekend.
+    /// Large type only has room for that one, which then brings up the others.
+    @ViewBuilder
     private var viewSwitch: some View {
-        let count = hiddenCount    // takes some working out
-        return HStack(spacing: 0) {
-            ForEach(typeSize.isAccessibilitySize && !showsWeek ? [true] : [false, true], id: \.self) { isWeek in
-                let isOn = showsWeek == isWeek
-                Button {
-                    if isWeek && showsWeek {
-                        showsWeekend = !weekendIsOut
-                    } else {
-                        showsWeek = isWeek
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        // Always with room for the lamp and the heavier lettering, so the keys stay put.
-                        if isWeek { Circle().fill(weekendIsOut ? DR.accent : DR.unlit).frame(width: 6, height: 6).opacity(isOn ? 1 : 0) }
-                        Text(isWeek ? "week" : "day").fontWeight(.medium).hidden()
-                            .overlay { Text(isWeek ? "week" : "day").fixedSize().foregroundStyle(isOn ? DR.ink : DR.inkSecondary) }
-                        if isWeek && count > 0 {
-                            Text(count, format: .number).fontWeight(.bold).foregroundStyle(DR.accentInk).rolls(Double(count))
-                        }
-                    }
-                    .font(DR.type(.footnote, isOn ? .medium : .regular))
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 28)
-                    .matchedGeometryEffect(id: isWeek, in: keys)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+        if typeSize.isAccessibilitySize {
+            Menu {
+                Picker("View", selection: Binding { page } set: { turn(to: $0) }) { ForEach(AgendaPage.allCases, id: \.self) { Text($0.name) } }
+                if showsWeek { Toggle("Weekend", isOn: Binding { weekendIsOut } set: { showsWeekend = $0; Nudge.weekend.learnt() }) }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(page.name).fontWeight(.medium)
+                    Image(systemName: "chevron.up.chevron.down").font(DR.type(.caption2)).foregroundStyle(DR.inkSecondary)
                 }
-                .buttonStyle(KeyStyle())
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(isWeek ? "Week view" : "Day view")
-                .accessibilityValue(isWeek && isOn ? weekendText : "")
-                .accessibilityHint(isWeek && isOn ? "Shows or hides the weekend" : "")
-                .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+                .font(DR.type(.footnote)).foregroundStyle(DR.ink)
+                .padding(.horizontal, 10).frame(minHeight: 28)
+                .background { Capsule().fill(DR.key).shadow(color: .black.opacity(0.3), radius: 0.5, y: 0.75) }
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
+            .accessibilityLabel(page.spokenName)
+        } else {
+            let count = hiddenCount    // takes some working out
+            HStack(spacing: 0) { ForEach(AgendaPage.allCases, id: \.self) { key(for: $0, count: $0 == .week ? count : 0) } }
+                .background { raisedKey }
+                .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: count)    // makes room for the count
         }
-        .background { if showsWeek || !typeSize.isAccessibilitySize { raisedKey } }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: count)    // makes room for the count
     }
 
-    /// One for both, that slides under the word in use and gives a little on the way.
+    private func key(for other: AgendaPage, count: Int) -> some View {
+        let isOn = page == other, isWeek = other == .week
+        return Button {
+            if isOn, isWeek {
+                Nudge.weekend.learnt()
+                showsWeekend = !weekendIsOut
+            } else {
+                turn(to: other)    // also back to the month from a day in it
+            }
+        } label: {
+            HStack(spacing: 5) {
+                // Always with room for the heavier lettering, so the keys stay put.
+                Text(other.name).fontWeight(.medium).hidden()
+                    .overlay { Text(other.name).fixedSize().foregroundStyle(isOn ? DR.ink : DR.inkSecondary) }
+                if isWeek && count > 0 {
+                    Text(count, format: .number).fontWeight(.bold).foregroundStyle(DR.accentInk).rolls(Double(count))
+                }
+            }
+            .font(DR.type(.footnote, isOn ? .medium : .regular))
+            .dips(isWeek && nudge == .weekend)
+            .padding(.horizontal, 9)
+            .frame(minHeight: 28)
+            .matchedGeometryEffect(id: other, in: keys)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(KeyStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(other.spokenName)
+        .accessibilityValue(isWeek && isOn ? weekendText : "")
+        .accessibilityHint(isWeek && isOn ? "Shows or hides the weekend" : "")
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// One for all, that slides under the word in use and gives a little on the way.
     private var raisedKey: some View {
         Capsule().fill(DR.key).shadow(color: .black.opacity(0.3), radius: 0.5, y: 0.75)
-            .keyframeAnimator(initialValue: CGSize(width: 1, height: 1), trigger: showsWeek && !reduceMotion) { key, size in
+            .keyframeAnimator(initialValue: CGSize(width: 1, height: 1), trigger: reduceMotion ? .day : page) { key, size in
                 key.scaleEffect(size)
             } keyframes: { _ in
                 KeyframeTrack(\.width) { CubicKeyframe(1.16, duration: 0.1); CubicKeyframe(1, duration: 0.18) }
                 KeyframeTrack(\.height) { CubicKeyframe(0.8, duration: 0.1); CubicKeyframe(1, duration: 0.18) }
             }
-            .matchedGeometryEffect(id: showsWeek, in: keys, isSource: false)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: showsWeek)
+            .matchedGeometryEffect(id: page, in: keys, isSource: false)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: page)
     }
 
     /// How much is on a weekend that is out of sight.
@@ -631,14 +773,24 @@ struct AgendaView: View {
     private func show(_ date: Date) {
         let target = store.dayIndex(for: date)
         // Rolling past hundreds of days is slow and shows nothing useful.
-        // Only the weeks next to this one are there to slide past.
-        let isNear = !reduceMotion && !reel.isRunning && (showsWeek ? abs(store.weekIndex(for: date) - topWeek) <= 1 : abs(target - reel.topDay) <= 14)
+        // Only the pages next to this one are there to slide past.
+        let distance = switch page {
+        case .day: (abs(target - reel.topDay) - 1) / 14    // up to two weeks
+        case .week: abs(store.weekIndex(for: date) - topWeek)
+        case .month: abs(store.monthIndex(for: date) - topMonth)
+        }
+        let isNear = !reduceMotion && !reel.isRunning && distance <= (page == .day ? 0 : 1)
         if isNear || reduceMotion {
-            withAnimation(showsWeek && isNear ? .snappy : nil) { reel.move(to: Double(target), animated: isNear && !showsWeek) }
+            withAnimation(page != .day && isNear ? .snappy : nil) { reel.move(to: Double(target), animated: isNear && page == .day) }
         } else {
             reel.jump(to: Double(target), taking: 0.6)
         }
     }
+}
+
+private extension AgendaPage {
+    var name: LocalizedStringKey { switch self { case .day: "day"; case .week: "week"; case .month: "month" } }
+    var spokenName: LocalizedStringKey { switch self { case .day: "Day view"; case .week: "Week view"; case .month: "Month view" } }
 }
 
 /// Asks before others are moved or told.

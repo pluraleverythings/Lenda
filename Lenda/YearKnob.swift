@@ -9,6 +9,8 @@ import SwiftUI
 struct YearKnob: View {
     @ObservedObject var store: CalendarStore
     let reel: Reel
+    /// Set while it shows that it gets larger.
+    let isNudged: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
 
@@ -53,6 +55,7 @@ struct YearKnob: View {
             }.allowsHitTesting(false) }    // it listens to the window, and must not cover the page
             .onChange(of: reel.isZoomed) { _, isZoomed in resize(isZoomed) }
             .task(id: store.galendar?.ripples) { await ripple() }
+            .task(id: isNudged) { await swell() }
             .task(id: grip != nil && !isTurning && !isSpent) {
                 guard grip != nil, !isTurning, !isSpent, !reel.isZoomed else { return }
                 try? await Task.sleep(for: .seconds(0.16))    // no longer than telling it from a tap or a turn takes
@@ -74,6 +77,7 @@ struct YearKnob: View {
                 guard let grip else {
                     hasCaught = reel.stopWheel()
                     endRipple()
+                    if !reel.isZoomed { zoom.amount = 0 }    // may be pointing itself out
                     clicks.prepare()
                     return grip = (at, reel.dial)
                 }
@@ -117,6 +121,20 @@ struct YearKnob: View {
 
     /// At once, or a finger would find other days than it sees.
     private func endRipple() { if zoom.breadth > 0 { (zoom.breadth, zoom.ripple) = (0, 0) } }
+
+    /// Twice out a little and back, as a swipe up would take it all the way.
+    private func swell() async {
+        guard isNudged, !reduceMotion else { return }
+        for _ in 0..<2 {
+            guard !Task.isCancelled, !reel.isZoomed, grip == nil else { return }
+            withAnimation(.snappy(duration: 0.4)) { zoom.amount = 0.22 }
+            try? await Task.sleep(for: .seconds(0.55))
+            // A finger finds its days on a knob at rest, so there it is at once.
+            guard !reel.isZoomed, grip == nil else { return }
+            withAnimation(Task.isCancelled ? nil : .bouncy(duration: 0.5)) { zoom.amount = 0 }
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+    }
 
     /// Ink that was let go of runs out both ways, and the year draws together to show how far it gets.
     private func ripple() async {
@@ -187,9 +205,12 @@ struct YearKnob: View {
 }
 
 /// Tells where any touch on the window begins, and leaves it to whatever it is for.
-private struct TouchWatcher: UIViewRepresentable {
+struct TouchWatcher: UIViewRepresentable {
     /// Where, and in how large a window.
     let began: (CGPoint, CGSize) -> Void
+
+    /// A finger is still down.
+    static var isTouched: Bool { Recogniser.last.map { $0.phase != .ended && $0.phase != .cancelled } ?? false }
 
     func makeUIView(context: Context) -> Watcher { Watcher() }
     func updateUIView(_ view: Watcher, context: Context) { view.recogniser.began = began }
@@ -205,7 +226,10 @@ private struct TouchWatcher: UIViewRepresentable {
 
     final class Recogniser: UIGestureRecognizer {
         var began: ((CGPoint, CGSize) -> Void)?
+        /// The last one, which goes on being told about after this has let it go.
+        fileprivate static weak var last: UITouch?
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            Self.last = touches.first
             if let view, let touch = touches.first { began?(touch.location(in: view), view.bounds.size) }
             state = .failed    // never in the way of another
         }

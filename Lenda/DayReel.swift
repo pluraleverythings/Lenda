@@ -256,6 +256,8 @@ struct FeaturedDay: View {
     let freeUntil: String?
     let outline: Outline?
     var minHeight: CGFloat = 170
+    /// Where it is that an event being written is sketched.
+    var place = CalendarStore.Place.day
     /// What pressing the heading does, if anything.
     let press: (() -> Void)?
 
@@ -283,7 +285,7 @@ struct FeaturedDay: View {
                     WholeDayBadges(events: day.allDayEvents, size: .featured) { _ in day.date < today }
                 }
                 HStack(alignment: .top, spacing: Columns.gap) {
-                    DayDial(day: day, strip: strip, calendar: calendar, now: now, outline: outline, size: prominence)
+                    DayDial(day: day, strip: strip, calendar: calendar, now: now, outline: outline, size: prominence, place: place).isPart(.dial)
                     // With nothing left today, now lies level with the hand.
                     EventColumn(spacing: BadgeSize.featured.lineSpacing, minHeight: minHeight,
                                 level: isToday && !day.timedEvents.contains { $0.start > now } ? strip.fraction(now) : nil) { events(rows, now) }
@@ -352,6 +354,7 @@ struct FeaturedDay: View {
             : calendar.date(byAdding: .day, value: 1, to: today) == day.date ? String(localized: "Tomorrow") : nil
         return HStack(alignment: .center, spacing: 10) {
             LargeDate(date: day.date, growth: prominence)
+                .isPart(.date)
                 .foregroundStyle(isToday ? DR.accentInk : day.date < today ? DR.inkSecondary : DR.ink)
                 .frame(minWidth: DayDial.width, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {

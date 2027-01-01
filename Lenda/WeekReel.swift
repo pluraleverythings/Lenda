@@ -24,49 +24,14 @@ struct WeekReel: View, Equatable {
     /// Swiped the way that has nothing.
     let stray: () -> Void
 
-    @Environment(\.isInSight) private var isInSight
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     nonisolated static func == (old: Self, new: Self) -> Bool {
         old.week == new.week && old.showsWeekend == new.showsWeekend && old.showsList == new.showsList && old.homing == new.homing && old.picked == new.picked && old.nudged == new.nudged
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            let height = proxy.size.height + proxy.safeAreaInsets.bottom    // on under the home indicator
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(store.weekIndices, id: \.self) { index in
-                        // Pages that were passed stay, so only those near have content.
-                        Color.clear.frame(width: proxy.size.width, height: height).overlay {
-                            if abs(index - week) <= 1 {
-                                WeekPage(store: store, index: index, showsWeekend: showsWeekend, showsList: showsList, homing: homing,
-                                         picked: picked, bottomInset: proxy.safeAreaInsets.bottom, open: open)
-                            }
-                        }
-                        .clipped()
-                        .environment(\.isInSight, isInSight && index == week)    // or VoiceOver would read on into the next
-                    }
-                }
-                .scrollTargetLayout()
-                .background { PageReader { swiped(Double(store.weekIndices.lowerBound) + $0, $1) } }
-                .background { SwipeReader(edge: .trailing, action: leave) }
-                .background { SwipeReader(edge: .leading, action: stray) }
-                // Up a little and back, so that the next week looks in.
-                .keyframeAnimator(initialValue: 0.0, trigger: nudged && !reduceMotion) { weeks, lift in
-                    weeks.offset(y: -lift)
-                } keyframes: { _ in
-                    let lift = nudged && !reduceMotion ? 110.0 : 0
-                    CubicKeyframe(lift, duration: 0.35)
-                    LinearKeyframe(lift, duration: 0.35)
-                    SpringKeyframe(0, duration: 0.6, spring: .bouncy)
-                }
-            }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: Binding { week } set: { if let next = $0, next != week { turn(next) } })
-            .scrollIndicators(.hidden)
-            .frame(height: height)
-            .ignoresSafeArea(edges: .bottom)
+        Pages(indices: store.weekIndices, page: week, nudged: nudged, turn: turn, swiped: swiped, leave: leave, stray: stray) { index, bottomInset in
+            WeekPage(store: store, index: index, showsWeekend: showsWeekend, showsList: showsList, homing: homing,
+                     picked: picked, bottomInset: bottomInset, open: open)
         }
     }
 }
@@ -524,8 +489,13 @@ struct EventFinder: View {
                     guard let rest else { return }
                     try? await Task.sleep(for: .seconds(0.45))
                     guard self.rest == rest else { return }
-                    guard case .event(let event, let frame) = find(rest, proxy.size.height) else { return isSketching = true }
-                    if let grip = store.grip(on: event) { held = Held(event: event, grip: grip, from: rest, offset: rest.y - frame.minY) }
+                    guard case .event(let event, let frame) = find(rest, proxy.size.height) else {
+                        isSketching = sketch(rest, proxy.size.height) != nil
+                        return
+                    }
+                    let offset = rest.y - frame.minY
+                    // What can't be put elsewhere here keeps its name.
+                    if let grip = store.grip(on: event), move(event, rest, offset, proxy.size.height) != nil { held = Held(event: event, grip: grip, from: rest, offset: offset) }
                 }
                 .overlay(alignment: .topLeading) {
                     if let found {

@@ -7,7 +7,7 @@ import Foundation
 /// `-sampleCalendar YES -now 2026-12-30T10:20`.
 ///
 /// Relative to the week of `now`: this week is typical, next week is very busy, the one
-/// after is empty, and every other week only has a weekday standup. Add `-sampleOffset 1`
+/// after is empty, and every other week has a weekday standup and now and then a travel. Add `-sampleOffset 1`
 /// to make this week the busy one, or `2` for the empty one.
 final class SampleCalendarSource: CalendarSource {
     /// Also on while unit tests run, so the host app never raises the calendar prompt.
@@ -147,12 +147,23 @@ final class SampleCalendarSource: CalendarSource {
         case 0: return typical(week)
         case 1: return busy(week)
         case 2: return []
+        case -3: return standups(week) + work(week, [2, 5, 3, 6, 1]) + [timed(week, 3, "17:00", "26:00", "Christmas drinks", Self.home), allDay(week, 5, days: 1, "Nina's birthday", Self.family)]
+        case -2: return standups(week) + work(week, [6, 3, 7, 2, 4]) + [timed(week, 4, "18:00", "67:00", "Turin", Self.family)]
+        case -1: return standups(week) + work(week, [4, 2, 0, 0, 0]) + [allDay(week, 2, days: 9, "Christmas holidays", Self.family)]
+        case 3: return standups(week) + work(week, [3, 6, 2, 0, 0]) + [allDay(week, 3, days: 8, "Ski week", Self.family), allDay(week, 1, days: 1, "Day off", Self.home)]
+        case 4: return standups(week) + work(week, [0, 0, 0, 5, 7])
         default: return standups(week)
         }
     }
 
     private func standups(_ week: Date) -> [SourceEvent] {
         (0..<5).map { timed(week, $0, "09:00", "09:15", "Standup", Self.work, id: "standup") }    // one that repeats
+    }
+
+    /// That many hours a day, from ten on.
+    private func work(_ week: Date, _ hours: [Int]) -> [SourceEvent] {
+        hours.enumerated().filter { $1 > 0 }.map { timed(week, $0, "10:00", "\(10 + $1):00", "Workshop", Self.work) }
+            + [timed(week, 1, "18:00", "19:30", "Choir", Self.home)]
     }
 
     private func typical(_ week: Date) -> [SourceEvent] {

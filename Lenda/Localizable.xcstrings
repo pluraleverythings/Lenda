@@ -73,6 +73,46 @@
     "%@, %@" : {
       "shouldTranslate" : false
     },
+    "%lld events" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld event"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld events"
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld evento"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld eventi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld found" : {
       "localizations" : {
         "it" : {
@@ -1081,6 +1121,26 @@
         }
       }
     },
+    "month" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mese"
+          }
+        }
+      }
+    },
+    "Month view" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vista mese"
+          }
+        }
+      }
+    },
     "Move" : {
       "localizations" : {
         "it" : {
@@ -1711,6 +1771,16 @@
         }
       }
     },
+    "Show the hints again" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra di nuovo i suggerimenti"
+          }
+        }
+      }
+    },
     "Shown" : {
       "localizations" : {
         "it" : {
@@ -1841,12 +1911,32 @@
         }
       }
     },
+    "Swipe up for next month" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scorri in su per il prossimo mese"
+          }
+        }
+      }
+    },
     "Swipe up for next week" : {
       "localizations" : {
         "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scorri in su per la prossima settimana"
+          }
+        }
+      }
+    },
+    "Swipe up on the dial to enlarge it" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scorri in su sulla ghiera per ingrandirla"
           }
         }
       }
@@ -1887,6 +1977,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tocca i giorni delle mestruazioni"
+          }
+        }
+      }
+    },
+    "Tap week again for the weekend" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca di nuovo settimana per il weekend"
           }
         }
       }
@@ -2161,12 +2261,32 @@
         }
       }
     },
+    "View" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vista"
+          }
+        }
+      }
+    },
     "Week view" : {
       "localizations" : {
         "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vista settimana"
+          }
+        }
+      }
+    },
+    "Weekend" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weekend"
           }
         }
       }

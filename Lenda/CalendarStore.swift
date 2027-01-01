@@ -31,7 +31,7 @@ final class CalendarStore: ObservableObject {
     /// Where on the screen that event is: in its panel, and sketched on the dials. Not published,
     /// because nothing is drawn from it until it is added.
     var places: [Place: CGRect] = [:]
-    enum Place { case panel, day, week }
+    enum Place { case panel, day, week, month }
     /// Where a finger on a dial asked for a new event.
     @Published var wanted: Slot?
     /// What another event is to be like.
@@ -448,6 +448,33 @@ final class CalendarStore: ObservableObject {
     private func onItsDay(_ event: SourceEvent) -> DayEvent? {
         calendar.dateInterval(of: .day, for: event.start).flatMap { DayEvent.project(event, onto: $0) }
     }
+
+    // MARK: - Months
+
+    /// Month 0 is the one the app was launched in. The ten years either way hold this many whole ones.
+    let monthIndices = -118...118
+
+    func monthIndex(for date: Date) -> Int {
+        // Of days without an hour, because one can start at 01:00.
+        func day(_ date: Date) -> DateComponents { calendar.dateComponents([.era, .year, .month, .day], from: date) }
+        let months = calendar.dateComponents([.month], from: day(firstMonth), to: day(monthStart(containing: date))).month ?? 0
+        return min(monthIndices.upperBound, max(monthIndices.lowerBound, months))
+    }
+
+    /// With the whole of its first and last week.
+    func month(at index: Int) -> Month {
+        func start(_ index: Int) -> Date { startOfDay(calendar.date(byAdding: .month, value: index, to: firstMonth) ?? firstMonth) }
+        let interval = DateInterval(start: start(index), end: start(index + 1))
+        return Month(interval: interval, weeks: (weekIndex(for: interval.start)...weekIndex(for: interval.end - 1)).map { days(inWeek: $0) }.filter { !$0.isEmpty }, calendar: calendar)
+    }
+
+    /// The day a month stands for when none in it was chosen.
+    func mainDay(inMonth index: Int) -> Int {
+        dayIndex(for: index == monthIndex(for: today) ? today : calendar.date(byAdding: .month, value: index, to: firstMonth) ?? today)
+    }
+
+    private var firstMonth: Date { monthStart(containing: calendar.date(from: launchDay) ?? today) }
+    private func monthStart(containing date: Date) -> Date { calendar.dateInterval(of: .month, for: date)?.start ?? startOfDay(date) }
 
     // MARK: - Weeks
 

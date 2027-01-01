@@ -2,11 +2,29 @@ import XCTest
 @testable import Lenda
 
 final class NudgeTests: XCTestCase {
-    func test_takeTurns_untilLearntOrSaidOftenEnough() throws {
-        let settings = try XCTUnwrap(UserDefaults(suiteName: "nudges"))
+    private var settings: UserDefaults!
+
+    override func setUp() {
+        settings = UserDefaults(suiteName: "nudges")
         settings.removePersistentDomain(forName: "nudges")
-        func next(inWeek: Bool = false) -> Nudge? { Nudge.next(inWeek: inWeek, speaks: true, in: settings) }
-        XCTAssertEqual(next(inWeek: true), .week)
+    }
+
+    private func next(on page: AgendaPage = .day, speaks: Bool = true, besides said: Set<Nudge> = []) -> Nudge? {
+        Nudge.next(on: page, speaks: speaks, besides: said, in: settings)
+    }
+
+    func test_whatMattersMostComesFirst_andOnlyWhereItIsOfUse() {
+        XCTAssertEqual(next(), .dial)
+        XCTAssertEqual(next(besides: [.dial]), .add)
+        XCTAssertEqual(next(speaks: false, besides: [.dial]), .calendars)
+        XCTAssertEqual(next(on: .week, besides: [.dial]), .weekend)
+        XCTAssertEqual(next(on: .week, besides: [.dial, .weekend]), .week)
+        XCTAssertEqual(next(on: .month, besides: [.dial]), .month)
+        XCTAssertNil(next(besides: Set(Nudge.allCases)))
+    }
+
+    func test_takeTurns_untilLearntOrSaidOftenEnough() {
+        Nudge.dial.learnt(in: settings)
         XCTAssertEqual(next(), .add)
         Nudge.add.said(in: settings)
         XCTAssertEqual(next(), .calendars)
@@ -15,7 +33,8 @@ final class NudgeTests: XCTestCase {
         Nudge.add.said(in: settings)
         Nudge.add.said(in: settings)
         XCTAssertNil(next())
-        XCTAssertEqual(next(inWeek: true), .week)
-        XCTAssertNil(Nudge.next(inWeek: false, speaks: false, in: settings))
+        XCTAssertEqual(next(on: .week), .weekend)
+        Nudge.startOver(in: settings)
+        XCTAssertEqual(next(), .dial)
     }
 }

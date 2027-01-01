@@ -1,29 +1,46 @@
 import SwiftUI
 
-/// What the keys and the page can do that doesn't show. Each is said now and then, one at a
-/// time, until it has been done once or said often enough.
+/// What the keys and the page can do that doesn't show. Each is pointed out now and then, until it
+/// has been done once or said often enough. Those that matter most come first.
 enum Nudge: String, CaseIterable {
-    case week, add, calendars
+    case dial, weekend, week, month, add, calendars
 
     private static let enough = 3
     private var key: String { "nudge.\(rawValue)" }
 
     var text: LocalizedStringKey {
         switch self {
+        case .dial: "Swipe up on the dial to enlarge it"
+        case .weekend: "Tap week again for the weekend"
         case .week: "Swipe up for next week"
+        case .month: "Swipe up for next month"
         case .add: "Hold + to say an event"
         case .calendars: "Hold for all calendars"
         }
     }
 
-    /// The one said least of those that are of use here.
-    static func next(inWeek: Bool, speaks: Bool, in settings: UserDefaults = .standard) -> Nudge? {
-        allCases.filter { ($0 != .week || inWeek) && ($0 != .add || speaks) && settings.integer(forKey: $0.key) < enough }
-            .min { settings.integer(forKey: $0.key) < settings.integer(forKey: $1.key) }
+    /// Its key is at the top of the page.
+    var isAbove: Bool { self == .weekend }
+
+    /// The one said least of those that are of use on a page and weren't said since the app was opened.
+    static func next(on page: AgendaPage, speaks: Bool, besides said: Set<Nudge> = [], in settings: UserDefaults = .standard) -> Nudge? {
+        allCases.filter { nudge in
+            let isOfUse = switch nudge {
+            case .week, .weekend: page == .week
+            case .month: page == .month
+            case .add: speaks
+            case .dial, .calendars: true
+            }
+            return isOfUse && !said.contains(nudge) && nudge.count(in: settings) < enough
+        }
+        .min { $0.count(in: settings) < $1.count(in: settings) }
     }
 
-    func said(in settings: UserDefaults = .standard) { settings.set(settings.integer(forKey: key) + 1, forKey: key) }
-    func learnt(in settings: UserDefaults = .standard) { settings.set(Self.enough, forKey: key) }
+    func count(in settings: UserDefaults = .standard) -> Int { settings.integer(forKey: key) }
+    func said(in settings: UserDefaults = .standard) { settings.set(count(in: settings) + 1, forKey: key) }
+    func learnt(in settings: UserDefaults = .standard) { if count(in: settings) < Self.enough { settings.set(Self.enough, forKey: key) } }
+    /// All of them from the start.
+    static func startOver(in settings: UserDefaults = .standard) { allCases.forEach { settings.removeObject(forKey: $0.key) } }
 }
 
 /// The words, over the keys they are about.
