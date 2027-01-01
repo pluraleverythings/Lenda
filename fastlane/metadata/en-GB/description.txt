@@ -4,16 +4,22 @@ YOUR DAY, TO SCALE
 Today and the days after it, one below the other. Each has a dial with its hours, and one hand shows now: what is behind it turns pale, what is ahead stays solid. Rest a finger on the dial to see how long you are free.
 
 THE WEEK ON ONE PAGE
-Every day side by side on the same clock, with the list of events underneath. Rest a finger on a colour to see what it is. Hide the weekend when you don't need it.
+Every day side by side on the same clock, filling the screen, with events named where they fit. Swipe up or down for other weeks. Tap "events" for the week in writing, and hide the weekend when you don't need it.
 
 THE YEAR UNDER YOUR THUMB
-Turn the knob in the corner to move through the year, or throw it and let it run. You feel the days, weeks and months go by. Hold it and the days grow, so you can pick one. Tap the date to come back to today.
+Turn the knob in the corner to move through the year, or throw it and let it run. You feel the days, weeks and months go by. Hold it or swipe up on it and the days grow, so you can pick one. Tap the date to come back to today.
 
 JUST WRITE IT DOWN
-Type "Lunch with Ana tomorrow at 1" and Lancetta works out the day and time. On iOS 26 you can say it instead. Adding by writing or voice is in English for now.
+Type "Lunch with Ana tomorrow at 1" and Lancetta works out the day and time. On iOS 26 you can say it instead. Repeats, alerts, notes and guests can go in too. It reads English and Italian.
+
+CHANGE IT ON THE SPOT
+Hold an event and drag it to another time. Copy it to tomorrow, next week or next month. Move it to another calendar from its details. Changed your mind? Undo is there for a few seconds.
+
+INVITATIONS AND REMINDERS
+See every invitation that waits for an answer in one list, and accept, decline or say maybe there. What you haven't answered looks different from what is certain. Your reminders can stand on their days too, if you switch them on.
 
 ASK SIRI
-Say "Tell me about my day in Lancetta" and hear what is next, when you are free and what comes first tomorrow. In English for now.
+Say "Tell me about my day in Lancetta" and hear what is next, when you are free and what comes first tomorrow. In English and Italian.
 
 YOURS
 - Search by title or place, with results as you type
@@ -21,6 +27,7 @@ YOURS
 - Show or hide each calendar with a tap
 - Five colour schemes, each in light and dark, with an app icon to match
 - Works with iCloud, Google, Exchange and any other calendar on your iPhone
+- In English and Italian
 - Larger text and VoiceOver
 
 PRIVATE

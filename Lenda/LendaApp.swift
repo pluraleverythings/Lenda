@@ -21,13 +21,18 @@ struct LendaApp: App {
         return CalendarStore(galendar: galendar)
     }
 
-    @MainActor private static func makeGalendar() -> Galendar {
+    /// Not in the App Store build. A build for one's own phone asks for it with the condition GALENDAR.
+    @MainActor private static func makeGalendar() -> Galendar? {
         #if DEBUG
         if SampleCalendarSource.isRequested {
             let now = SampleCalendarSource.requestedNow ?? Date()
             return Galendar(url: SampleCalendarSource.periods(before: now), now: { now })
         }
         #endif
+        #if DEBUG || GALENDAR
         return Galendar()
+        #else
+        return nil
+        #endif
     }
 }

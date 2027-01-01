@@ -1,30 +1,34 @@
 1. SCREEN RECORDING
-Attached to our reply in App Store Connect. It was made on an iPhone and begins with launching the app. The events in it are invented. The app has no accounts, no sign-in, no content shared between users and no paid content, so there are no such flows to show.
+Sent with version 1.0 in our reply in App Store Connect. It was made on an iPhone, begins with launching the app and shows that version. The events in it are invented. The app has no accounts, no sign-in, no content shared between users and no paid content, so there are no such flows to show.
 
 2. PURPOSE AND AUDIENCE
 Lancetta Calendar shows the calendars already on the iPhone as a paper agenda. It is for anyone who keeps their appointments on their iPhone and wants to see how full a day or week is. Most calendar apps show either a list, which hides how long things take, or a grid, which leaves little room for titles. Lancetta draws each day to scale on a dial, with the events listed in full beside it, so busy and free time can be seen at a glance.
 
 3. SETUP AND MAIN FEATURES
 No login or sample file is needed. Open the app and allow full access to calendars. If the device has no events, add one with the + key.
-- Day: scroll through the days. Tap an event for its details, and tap the details to edit, delete or reply to an invitation on the system's own event screen.
-- Week: tap "week" at the top. Tap it again to hide or show the weekend.
-- Knob, bottom right: turn it to move through the year. Hold it to enlarge it. Tap the date on it to return to today.
+- Day: scroll through the days. Tap an event for its details, and tap "Edit" there to change or delete it on the system's own event screen. Tap its calendar's name there to move it to another calendar.
+- Move an event: hold it on the day's dial and drag it to another time.
+- Week: tap "week" at the top. Tap it again to hide or show the weekend. Swipe up or down for other weeks. "events" lists them in writing.
+- Knob, bottom right: turn it to move through the year. Hold it or swipe up on it to enlarge it. Tap the date on it to return to today.
 - Add an event: tap +, type "Lunch with Ana tomorrow at 1", then tap Add.
-- Add by voice (iOS 26 or later, English): hold + and speak. This asks for the microphone.
+- Repeats, alerts, notes and guests: use the keys under the line you type. Guests are added on the system's own event screen.
+- Add by voice (iOS 26 or later, English or Italian): hold + and speak. This asks for the microphone.
 - Calendars: tap the key beside the knob to show or hide a calendar. Hold it to see all of them.
+- Invitations: if any wait for an answer, an envelope appears beside the knob. Tap it to list and answer them. It needs a calendar account that has received an invitation.
+- Reminders: switch on "Reminders on their days" in Settings. This asks for access to reminders. Tap one, then "Mark as done".
 - Search: the lens at the top. Settings: the gear at the top, with colour schemes and light or dark.
-- Siri (English): "Tell me about my day in Lancetta", with the iPhone unlocked.
+- Siri (English or Italian): "Tell me about my day in Lancetta", or "Raccontami la mia giornata in Lancetta", with the iPhone unlocked.
 
 4. EXTERNAL SERVICES
 None from third parties. The app has no server, analytics, ads, payments or authentication. It uses Apple's frameworks on the device:
-- EventKit and EventKitUI read and save events. iOS itself syncs them with the user's accounts, such as iCloud or Google.
+- EventKit and EventKitUI read and save events, and read and tick off reminders. iOS itself syncs them with the user's accounts, such as iCloud or Google.
 - Speech turns a spoken event into text on the device. iOS may download the language first.
 - Foundation Models, where Apple Intelligence is available, helps read a typed or spoken event on the device.
 - App Intents provides the Siri phrase.
 The privacy policy and support links in Settings open web pages hosted on GitHub.
 
 5. REGIONAL DIFFERENCES
-The app works the same in all regions. Dates, times and the first day of the week follow the iPhone's settings. The interface is in English, and reading typed or spoken events and the Siri phrase work in English only.
+The app works the same in all regions. Dates, times and the first day of the week follow the iPhone's settings. The interface, reading typed or spoken events and the Siri phrase are in English or Italian, following the iPhone's language.
 
 6. REGULATED INDUSTRY OR PROTECTED MATERIAL
 Neither applies. The app is a general calendar and includes no third-party protected material.

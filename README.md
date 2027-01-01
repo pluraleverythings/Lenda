@@ -93,7 +93,7 @@ beside them, with the year in the corner.
   entry when that is more than three. They take no time, so a day can still be free. Tap one to mark it as done, and
   Undo takes that back. Their lists are switched with the calendars. Those without a date are left out, and new ones are
   made in Reminders.
-- **Galendar**, an experiment that is off until you switch it on in Settings, tracks periods. A drop key beside the
+- **Galendar**, an experiment that is not in the App Store version and off until you switch it on in Settings, tracks periods. A drop key beside the
   knob, full while today is logged, brings up the months: back to mark any days gone by, and on to
   the periods to come, each day with a drop as full as it is likely. Tap one of those for what it means. Hold the key and ink runs into the days
   on the knob from the one in focus, one more with every heartbeat; slide along the rim to say how far, or off the
@@ -210,3 +210,6 @@ see it with sample data, add the launch arguments
 
 The week of `-now` is typical, the next one very busy, and the one after empty. Add
 `-sampleOffset 1` or `2` to start on the busy or empty one, and `-galendar YES -sampleCycles 4` for periods.
+
+Period tracking is left out of Release builds, and so of the App Store. To have it on your own iPhone, build with
+`SWIFT_ACTIVE_COMPILATION_CONDITIONS=GALENDAR`.

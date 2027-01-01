@@ -1,1 +1,9 @@
-First release.
+A big update to the whole agenda.
+
+- The week fills the screen, with events named on it. Swipe up or down for other weeks.
+- Drag an event to another time, copy it to another day, or move it to another calendar.
+- Add events that repeat, with alerts, notes and guests.
+- Answer all your invitations from one list, and see which events are still a maybe.
+- Your reminders on their days, if you switch them on in Settings.
+- A larger knob: swipe up on it to pick a day.
+- Now in Italian too, for writing, speaking and Siri.
